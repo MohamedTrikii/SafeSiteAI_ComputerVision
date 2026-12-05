@@ -1,0 +1,24 @@
+# Model weights & data (download from Kaggle, never commit)
+*.pt
+*.pth
+*.onnx
+data/
+weights/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Secrets
+.env
+kaggle.json
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
