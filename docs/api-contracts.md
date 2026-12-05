@@ -1,0 +1,224 @@
+# SafeSiteAI API contracts
+
+Source of truth for the models: [`shared/schemas.py`](../shared/schemas.py).
+**A change to a contract = a change to `shared/schemas.py` + this file, in the same pull request.**
+
+## Conventions
+
+| Item | Convention |
+|---|---|
+| Box | `[xmin, ymin, xmax, ymax]`, pixels of the original image, origin top-left |
+| Point | `[x, y]`, pixels |
+| score | float in `[0, 1]` |
+| Foot point | bottom-center of a person box: `((xmin+xmax)/2, ymax)` |
+| Image upload | `multipart/form-data`, field `image` |
+| `persons` form field | JSON-encoded array of `Person` (string) |
+| Errors | FastAPI standard: `{"detail": "..."}`; 422 = invalid input, 502 = downstream service failure (orchestrator) |
+
+## Services and ports
+
+| Service | Port | Owner |
+|---|---|---|
+| orchestrator | 8000 | shared |
+| person-service | 8001 | Skandar Souissi |
+| ppe-service | 8002 | Mohamed Triki |
+| vehicle-service | 8003 | Ibrahim Ben Abdallah |
+| dashboard (Streamlit) | 8501 | shared |
+
+Each FastAPI service also serves interactive docs at `/docs` (Swagger UI) and its schema at `/openapi.json`.
+
+---
+
+## Common: `GET /health` (all services)
+
+**Response 200**
+
+```json
+{ "status": "ok", "service": "person-service", "version": "0.1.0" }
+```
+
+---
+
+## orchestrator (8000)
+
+### `POST /v1/analyze`
+
+Full pipeline: person-service, then ppe-service and vehicle-service **in parallel**, then zone rules.
+
+**Request** (`multipart/form-data`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `image` | file | yes | jpg/png image |
+| `zones` | string (JSON array of `ZoneConfig`) | no | Overrides `zones.json` for this call |
+
+```bash
+curl -F "image=@site.jpg" http://localhost:8000/v1/analyze
+```
+
+**Response 200**: `AnalyzeResponse` (current stub output)
+
+```json
+{
+  "image_id": "3f2b9c0e8d7a4b1c9e6f5a4d3c2b1a00",
+  "persons": [
+    { "id": 1, "box": [100.0, 150.0, 220.0, 480.0], "score": 0.92, "track_id": 1 },
+    { "id": 2, "box": [500.0, 200.0, 610.0, 560.0], "score": 0.88, "track_id": 2 }
+  ],
+  "ppe": [
+    { "person_id": 1, "status": "compliant",
+      "detections": [ { "label": "PPE", "box": [100.0, 150.0, 220.0, 232.5], "score": 0.81 } ] },
+    { "person_id": 2, "status": "non_compliant",
+      "detections": [ { "label": "No-PPE", "box": [500.0, 200.0, 610.0, 290.0], "score": 0.77 } ] }
+  ],
+  "vehicles": [
+    { "id": 1, "label": "forklift", "box": [600.0, 300.0, 900.0, 600.0], "score": 0.9 }
+  ],
+  "proximity": [
+    { "person_id": 1, "vehicle_id": 1, "distance_m": 4.4, "level": "warning" },
+    { "person_id": 2, "vehicle_id": 1, "distance_m": 0.45, "level": "danger" }
+  ],
+  "zones": [
+    { "zone": "machinery_area", "type": "forbidden", "count": 1, "max": null, "alert": true },
+    { "zone": "loading_bay", "type": "capacity", "count": 2, "max": 1, "alert": true }
+  ],
+  "processing_ms": 18.42
+}
+```
+
+**Zone rules**
+
+* A person is in a zone when its foot point is inside the polygon or on its border (Shapely `Polygon.covers`).
+* `forbidden`: `alert = count > 0`, `max = null`.
+* `capacity`: `alert = count > max`.
+
+**Errors**: `422` invalid `zones` JSON or missing `image`; `502` a downstream service is unreachable, returned non-2xx, or returned JSON that does not match the contract.
+
+### `GET /v1/zones`
+
+Returns the configured zones (`zones.json`, path set by `ZONES_FILE`).
+
+**Response 200**: `list[ZoneConfig]`
+
+```json
+[
+  { "name": "machinery_area", "type": "forbidden",
+    "polygon": [[450, 450], [750, 450], [750, 700], [450, 700]], "max": null },
+  { "name": "loading_bay", "type": "capacity",
+    "polygon": [[0, 0], [1280, 0], [1280, 720], [0, 720]], "max": 1 }
+]
+```
+
+`ZoneConfig` rules: at least 3 points; `max` is required for `capacity` zones.
+
+---
+
+## person-service (8001)
+
+### `POST /v1/persons/detect`
+
+**Request** (`multipart/form-data`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `image` | file | yes | jpg/png image |
+| `image_id` | string | no | Propagated by the orchestrator; generated if absent |
+
+**Response 200**: `PersonDetectResponse`
+
+```json
+{
+  "image_id": "3f2b9c0e8d7a4b1c9e6f5a4d3c2b1a00",
+  "persons": [
+    { "id": 1, "box": [100.0, 150.0, 220.0, 480.0], "score": 0.92, "track_id": 1 },
+    { "id": 2, "box": [500.0, 200.0, 610.0, 560.0], "score": 0.88, "track_id": 2 }
+  ],
+  "processing_ms": 0.12
+}
+```
+
+`track_id` is `null` when tracking is not available (single image).
+
+---
+
+## ppe-service (8002)
+
+### `POST /v1/ppe/detect`
+
+**Request** (`multipart/form-data`)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `image` | file | yes | jpg/png image |
+| `persons` | string (JSON array of `Person`) | no (default `[]`) | Persons from person-service |
+| `image_id` | string | no | |
+
+```bash
+curl -F "image=@site.jpg" \
+     -F 'persons=[{"id":1,"box":[100,150,220,480],"score":0.92,"track_id":1}]' \
+     http://localhost:8002/v1/ppe/detect
+```
+
+**Response 200**: `PPEDetectResponse`
+
+```json
+{
+  "image_id": "3f2b9c0e8d7a4b1c9e6f5a4d3c2b1a00",
+  "ppe": [
+    { "person_id": 1, "status": "compliant",
+      "detections": [ { "label": "PPE", "box": [100.0, 150.0, 220.0, 232.5], "score": 0.81 } ] }
+  ],
+  "processing_ms": 0.08
+}
+```
+
+| `status` | Meaning |
+|---|---|
+| `compliant` | PPE detected, no `No-PPE` |
+| `non_compliant` | at least one `No-PPE` detection |
+| `to_verify` | nothing conclusive (no detection, low confidence): human review |
+
+`label` is exactly `"PPE"` or `"No-PPE"`. **Errors**: `422` if `persons` is not a valid `Person` array.
+
+---
+
+## vehicle-service (8003)
+
+### `POST /v1/vehicles/detect`
+
+**Request**: same fields as `ppe-service` (`image`, `persons`, `image_id`). `persons` is used to compute proximity.
+
+**Response 200**: `VehicleDetectResponse`
+
+```json
+{
+  "image_id": "3f2b9c0e8d7a4b1c9e6f5a4d3c2b1a00",
+  "vehicles": [
+    { "id": 1, "label": "forklift", "box": [600.0, 300.0, 900.0, 600.0], "score": 0.9 }
+  ],
+  "proximity": [
+    { "person_id": 1, "vehicle_id": 1, "distance_m": 4.4, "level": "warning" },
+    { "person_id": 2, "vehicle_id": 1, "distance_m": 0.45, "level": "danger" }
+  ],
+  "processing_ms": 0.1
+}
+```
+
+**Proximity** (stub calibration): distance from a person's foot point to the closest point of the vehicle box,
+divided by `PIXELS_PER_METER` (default 100). `danger` if `< DANGER_DISTANCE_M` (2.0), `warning` if `< WARNING_DISTANCE_M` (5.0), else `safe`.
+One entry per (person, vehicle) pair.
+
+---
+
+## Model reference
+
+| Model | Fields |
+|---|---|
+| `Person` | `id: int`, `box: Box`, `score: float`, `track_id: int \| null` |
+| `PPEDetection` | `label: "PPE" \| "No-PPE"`, `box: Box`, `score: float` |
+| `PPEResult` | `person_id: int`, `status: "compliant" \| "non_compliant" \| "to_verify"`, `detections: PPEDetection[]` |
+| `Vehicle` | `id: int`, `label: str`, `box: Box`, `score: float` |
+| `Proximity` | `person_id: int`, `vehicle_id: int`, `distance_m: float`, `level: "safe" \| "warning" \| "danger"` |
+| `ZoneStatus` | `zone: str`, `type: "forbidden" \| "capacity"`, `count: int`, `max: int \| null`, `alert: bool` |
+| `ZoneConfig` | `name: str`, `type: "forbidden" \| "capacity"`, `polygon: Point[] (≥3)`, `max: int \| null` |
+| `AnalyzeResponse` | `image_id`, `persons`, `ppe`, `vehicles`, `proximity`, `zones`, `processing_ms` |

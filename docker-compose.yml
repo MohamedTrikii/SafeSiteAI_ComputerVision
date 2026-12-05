@@ -1,0 +1,59 @@
+name: safesiteai
+
+x-service-defaults: &service-defaults
+  restart: unless-stopped
+
+services:
+  person-service:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: services/person-service/Dockerfile
+    ports: ["8001:8001"]
+
+  ppe-service:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: services/ppe-service/Dockerfile
+    ports: ["8002:8002"]
+    volumes:
+      - ./services/ppe-service/weights:/app/weights:ro   # Kaggle outputs, never committed
+
+  vehicle-service:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: services/vehicle-service/Dockerfile
+    ports: ["8003:8003"]
+    environment:
+      PIXELS_PER_METER: "100"
+      DANGER_DISTANCE_M: "2.0"
+      WARNING_DISTANCE_M: "5.0"
+
+  orchestrator:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: services/orchestrator/Dockerfile
+    ports: ["8000:8000"]
+    environment:
+      PERSON_SERVICE_URL: http://person-service:8001
+      PPE_SERVICE_URL: http://ppe-service:8002
+      VEHICLE_SERVICE_URL: http://vehicle-service:8003
+      ZONES_FILE: /app/zones.json
+      HTTP_TIMEOUT_S: "30"
+    depends_on:
+      person-service: { condition: service_healthy }
+      ppe-service: { condition: service_healthy }
+      vehicle-service: { condition: service_healthy }
+
+  dashboard:
+    <<: *service-defaults
+    build:
+      context: ./dashboard
+    ports: ["8501:8501"]
+    environment:
+      ORCHESTRATOR_URL: http://orchestrator:8000
+    depends_on:
+      orchestrator: { condition: service_healthy }

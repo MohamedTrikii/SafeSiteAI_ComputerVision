@@ -1,0 +1,11 @@
+.git
+**/__pycache__
+**/*.pt
+**/*.pth
+**/data
+**/weights
+kaggle
+docs
+dashboard
+.env
+kaggle.json
