@@ -23,6 +23,8 @@ Rules:
 | Module | Source | License (checked at source) | Status |
 |---|---|---|---|
 | PPE | [Roboflow Universe *Construction Site Safety*](https://universe.roboflow.com/roboflow-universe-projects/construction-site-safety) (`roboflow-universe-projects/construction-site-safety`) | **CC BY 4.0** (project page, checked 2026-12-06) | ✅ allowed, credit required (citation in the PPE section) |
+| PPE | [Hard Hat Workers v10](https://universe.roboflow.com/joseph-nelson/hard-hat-workers) (Northeastern University China) | **Public Domain** (project page and export README, checked 2026-12-06) | ✅ allowed |
+| PPE, forklift | [Ultralytics Construction-PPE](https://docs.ultralytics.com/datasets/detect/construction-ppe) | **CC BY 4.0** (released by Ultralytics, LICENSE.txt in the archive) | ✅ allowed, credit Ultralytics |
 | PPE, persons | [Open Images V7](https://storage.googleapis.com/openimages/web/factsfigures_v7.html): classes *Helmet*, *Person* | annotations CC BY 4.0 (Google), images listed CC BY 2.0 | ✅ allowed (credit; Google does not guarantee each image's license) |
 | Fire / smoke | [D-Fire](https://github.com/gaiasd/DFireDataset) | CC0 1.0 for the collection | ✅ allowed **without** its `PublicDataset` images (HPWREN, FESB, FireNet keep their own terms) |
 | Phone | Open Images V7: class *Mobile phone* | CC BY 4.0 / CC BY 2.0 | ✅ allowed |
@@ -50,24 +52,58 @@ Rules:
 
 ## PPE
 
-Notebook: `kaggle/ppe/prepare_ppe_data.ipynb`. It **stops** if `ROBOFLOW_LICENSE` is not in its allowed list.
+Notebook: `kaggle/ppe/prepare_ppe_data.ipynb`. Sources are declared in `SOURCES` (format, license, class mapping);
+`PROFILE = "commercial"` keeps only commercially usable licenses, `"research"` also allows research-only sources and
+writes a separate dataset (`safesight-ppe-data-research`). The notebook stops if a required source has a license
+outside its profile.
 
-Mapping (`CLASS_MAP`):
+Mapping:
 
-| Original class | SafeSight class | COCO category id |
-|---|---|---|
-| `Hardhat`, `Safety Vest` | `PPE` | 1 |
-| `NO-Hardhat`, `NO-Safety Vest` | `No-PPE` | 2 |
-| `Person` | kept separately in `persons.json` (association rule) | n/a |
-| anything else (Mask, Safety Cone, machinery, ...) | dropped | n/a |
+| Source | → `PPE` (id 1) | → `No-PPE` (id 2) | → `persons.json` | Dropped |
+|---|---|---|---|---|
+| Construction Site Safety (css) | `Hardhat`, `Safety Vest` | `NO-Hardhat`, `NO-Safety Vest` | `Person` | Mask, Gloves, Safety Cone, Ladder, vehicles... |
+| Hard Hat Workers (hhw) | `helmet` | `head` (head without hard hat) | `person` | |
+| Ultralytics Construction-PPE (ucppe) | `helmet`, `vest` | `no_helmet`, `no_vest` | `Person` | gloves, boots, goggles (+ no_*), forklift |
 
 Category 0 is reserved for the background (torchvision convention).
 
-### Final counts (`safesight-ppe-data`)
+### Final counts (`safesight-ppe-data`, profile commercial)
 
-Roboflow project: `roboflow-universe-projects/construction-site-safety` · version: **30** · License: CC BY 4.0 · built 2026-12-06 by notebook version 4 · Kaggle Datasets (private): raw export [`mtrikii/safesight-ppe-raw`](https://www.kaggle.com/datasets/mtrikii/safesight-ppe-raw), prepared [`mtrikii/safesight-ppe-data`](https://www.kaggle.com/datasets/mtrikii/safesight-ppe-data) (version 1)
+Built 2026-12-06 from 3 sources (8,390 images kept out of 8,752). Raw sources are private Kaggle Datasets:
+[`mtrikii/safesight-ppe-raw`](https://www.kaggle.com/datasets/mtrikii/safesight-ppe-raw) (css v30),
+`mtrikii/safesight-hardhat-raw` (hhw v10), `mtrikii/safesight-ultralytics-ppe-raw` (ucppe).
+Version 1 of [`mtrikii/safesight-ppe-data`](https://www.kaggle.com/datasets/mtrikii/safesight-ppe-data) held css only
+(473 images); version 2 holds the table below.
 
-Citation (required by CC BY 4.0):
+| Split | Images | PPE | No-PPE | No-PPE share | Persons |
+|---|---:|---:|---:|---:|---:|
+| train | 5881 | 16820 | 6188 | 26.9% | 2902 |
+| val | 1603 | 4412 | 1682 | 27.6% | 599 |
+| test | 906 | 2634 | 1080 | 29.1% | 627 |
+| **total** | 8390 | 23866 | 8950 | 27.3% | 4128 |
+
+| Source | License | Images | PPE | No-PPE | Persons |
+|---|---|---:|---:|---:|---:|
+| Construction Site Safety v30 | CC BY 4.0 | 472 | 994 | 973 | 1093 |
+| Hard Hat Workers v10 | Public Domain | 6928 | 19480 | 6597 | 598 |
+| Ultralytics Construction-PPE | CC BY 4.0 | 990 | 3392 | 1380 | 2437 |
+
+Removed: 250 images without any PPE / No-PPE box, 112 duplicates (same bytes or perceptual hash, also across
+sources), 5 degenerate boxes. Splits: css and hhw keep their own train / valid / test; ucppe (train / val only) is
+re-split 70 / 15 / 15 by image group (seed 42). No group, md5 or perceptual hash appears in two splits.
+
+Notes:
+* Hard Hat Workers dominates (83 % of images) and has **helmets only, no vests**: vest / no-vest come from css and
+  ucppe. Watch per-source metrics (`images[].source` in the COCO files) during evaluation (P4).
+* `persons.json` is sparse for hhw (598 persons for 6928 images): the association rule (P5) must also work from
+  person-service detections.
+* Construction Site Safety contains some images from public collections (PASCAL VOC file names): its CC BY 4.0
+  license is declared by the Roboflow uploader; list it for the legal review before a sale.
+* css also has vehicle boxes (Excavator 166, dump truck 157, wheel loader 127...) and ucppe has 348 `forklift`
+  boxes: usable for vehicle-service (E1), same licenses.
+* `ATTRIBUTIONS.md` in the Kaggle Dataset lists every source with its license and URL.
+
+Citations:
 
 ```bibtex
 @misc{ construction-site-safety_dataset,
@@ -84,28 +120,19 @@ Citation (required by CC BY 4.0):
 }
 ```
 
-| Split | Images | PPE | No-PPE | No-PPE share | Persons |
-|---|---:|---:|---:|---:|---:|
-| train | 340 | 704 | 675 | 48.9% | 767 |
-| val | 78 | 119 | 168 | 58.5% | 160 |
-| test | 55 | 171 | 131 | 43.4% | 168 |
-| **total** | 473 | 994 | 974 | 49.5% | 1095 |
+* Hard Hat Workers: Northeastern University - China, via Roboflow
+  (https://universe.roboflow.com/joseph-nelson/hard-hat-workers), Public Domain.
+* Construction-PPE: Ultralytics (https://docs.ultralytics.com/datasets/detect/construction-ppe), CC BY 4.0.
 
-From 717 source images: 240 removed (no PPE / No-PPE box), 4 duplicates, 5 degenerate boxes;
-1 augmented copy moved to train to avoid leakage. Dropped classes: Safety Cone, Mask, NO-Mask, Gloves, Ladder and
-all vehicle classes (Excavator, dump truck, wheel loader, vehicle, machinery, truck, ...).
+### Candidates found, not yet checked
 
-Notes:
-* Balanced (49.5 % No-PPE), but **small** (340 train images): expect overfitting. Next data to add
-  (commercial-friendly only): Open Images V7 *Helmet* / *Person*, own site photos.
-* The source also contains vehicle boxes (Excavator 166, dump truck 157, wheel loader 127, vehicle 122...),
-  usable for vehicle-service (E1), same CC BY 4.0 license.
-* Some source images come from public image collections (e.g. PASCAL VOC file names): the CC BY 4.0 license is
-  declared by the Roboflow uploader; list it for the legal review before a sale.
-
-Split by image group (Roboflow augmented copies stay together), source split kept when it provides
-train / valid / test, else 70 / 15 / 15 (seed 42). If No-PPE is under 20 % of instances, plan class weights,
-oversampling, or more CC BY data (Open Images *Helmet* + *Person* heads without helmet).
+| Dataset | Content | License claimed | To do before use |
+|---|---|---|---|
+| Mendeley *Dataset of Personal Protective Equipment* (Data in Brief) | 2,286 images, helmets + reflective vests | CC BY 4.0 (dataset page) | open the Mendeley page, check license and image origin |
+| Figshare CHVG (doi 10.6084/m9.figshare.19625166.v1) | 4 colored hard hats + vests, 8 classes | CC BY 4.0 (paper) | check the Figshare page |
+| Roboflow *HardHat & SafetyVest* (ppe-kit-detection) | ~22k images | CC BY 4.0 | likely a merge of other datasets (possibly SHWD): check origin |
+| Roboflow *Safety-Vest-Hat* (chinmaya-bhat) | 2,146 images, helmet + vest | CC BY 4.0 | check page and origin |
+| CHV, Pictor-PPE, GDUT-HWD (GitHub) | helmets, vests | no license found on the original repos | research profile only, or ask the authors |
 
 ## Persons
 
