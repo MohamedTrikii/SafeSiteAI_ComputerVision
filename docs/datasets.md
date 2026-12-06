@@ -65,10 +65,7 @@ Category 0 is reserved for the background (torchvision convention).
 
 ### Final counts (`safesight-ppe-data`)
 
-> **TODO (P2): not filled yet.** Paste the table printed at the end of section 7 of `prepare_ppe_data.ipynb`
-> (also in `stats.json`) and write the Roboflow version and the Kaggle Dataset version used.
-
-Roboflow project: `roboflow-universe-projects/construction-site-safety` · version: `?` · License: CC BY 4.0 · Kaggle Dataset version: `?`
+Roboflow project: `roboflow-universe-projects/construction-site-safety` · version: **30** · License: CC BY 4.0 · built 2026-12-06 by notebook version 4 · Kaggle Datasets (private): raw export [`mtrikii/safesight-ppe-raw`](https://www.kaggle.com/datasets/mtrikii/safesight-ppe-raw), prepared [`mtrikii/safesight-ppe-data`](https://www.kaggle.com/datasets/mtrikii/safesight-ppe-data) (version 1)
 
 Citation (required by CC BY 4.0):
 
@@ -89,10 +86,22 @@ Citation (required by CC BY 4.0):
 
 | Split | Images | PPE | No-PPE | No-PPE share | Persons |
 |---|---:|---:|---:|---:|---:|
-| train | | | | | |
-| val | | | | | |
-| test | | | | | |
-| **total** | | | | | |
+| train | 340 | 704 | 675 | 48.9% | 767 |
+| val | 78 | 119 | 168 | 58.5% | 160 |
+| test | 55 | 171 | 131 | 43.4% | 168 |
+| **total** | 473 | 994 | 974 | 49.5% | 1095 |
+
+From 717 source images: 240 removed (no PPE / No-PPE box), 4 duplicates, 5 degenerate boxes;
+1 augmented copy moved to train to avoid leakage. Dropped classes: Safety Cone, Mask, NO-Mask, Gloves, Ladder and
+all vehicle classes (Excavator, dump truck, wheel loader, vehicle, machinery, truck, ...).
+
+Notes:
+* Balanced (49.5 % No-PPE), but **small** (340 train images): expect overfitting. Next data to add
+  (commercial-friendly only): Open Images V7 *Helmet* / *Person*, own site photos.
+* The source also contains vehicle boxes (Excavator 166, dump truck 157, wheel loader 127, vehicle 122...),
+  usable for vehicle-service (E1), same CC BY 4.0 license.
+* Some source images come from public image collections (e.g. PASCAL VOC file names): the CC BY 4.0 license is
+  declared by the Roboflow uploader; list it for the legal review before a sale.
 
 Split by image group (Roboflow augmented copies stay together), source split kept when it provides
 train / valid / test, else 70 / 15 / 15 (seed 42). If No-PPE is under 20 % of instances, plan class weights,

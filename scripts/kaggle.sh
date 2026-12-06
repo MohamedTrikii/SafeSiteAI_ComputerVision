@@ -83,10 +83,12 @@ case "$cmd" in
     sed -i "s#\"id\"[[:space:]]*:[[:space:]]*\"[^/\"]*/#\"id\": \"$u/#" "$meta"
     id="$(sed -n 's/.*"id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$meta")"
     # --dir-mode zip: otherwise the CLI skips sub-folders (images/). Datasets are private unless --public.
+    # Run from the parent folder with a bare folder name: on Windows the CLI breaks on paths with separators.
+    parent="$(cd "$(dirname "$dir")" && pwd)"; name="$(basename "$dir")"
     if "${KAGGLE[@]}" datasets status "$id" >/dev/null 2>&1; then
-      "${KAGGLE[@]}" datasets version -p "$dir" -m "${2:-update}" --dir-mode zip
+      (cd "$parent" && "${KAGGLE[@]}" datasets version -p "$name" -m "${2:-update}" --dir-mode zip)
     else
-      "${KAGGLE[@]}" datasets create -p "$dir" --dir-mode zip
+      (cd "$parent" && "${KAGGLE[@]}" datasets create -p "$name" --dir-mode zip)
     fi
     echo "Private dataset: https://www.kaggle.com/datasets/$id  (share it: Settings > Sharing)" ;;
 
