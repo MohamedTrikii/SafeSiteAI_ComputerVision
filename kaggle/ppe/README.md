@@ -12,6 +12,9 @@ The data notebook builds the 2-class dataset once and you publish it as the priv
 
 All commands run from the **repo root** (`safesiteai/`).
 
+> Shortcut for every step below: `scripts/kaggle.sh` (`push`, `status`, `output`, `publish`), see the
+> [team guide](../../docs/guide-equipe.md#6-kaggle-entraînement-gpu).
+
 ## 1. One-time setup: Kaggle API token
 
 ```bash
