@@ -4,7 +4,7 @@ Owner: Ibrahim Ben Abdallah. Weights go to `services/vehicle-service/weights/` (
 
 ## Data
 
-Roboflow forklift datasets + Machinery/Vehicle classes of Construction-Hazard-Detection. Details and links: [docs/datasets.md](../../docs/datasets.md).
+Roboflow Universe forklift / machinery datasets with a CC BY 4.0, MIT or CC0 license only. Details and links: [docs/datasets.md](../../docs/datasets.md).
 Prepare the data once and publish it as a **private Kaggle Dataset** `safesight-vehicle-data` shared with the team,
 then add `"<owner>/safesight-vehicle-data"` to `dataset_sources` in `kernel-metadata.json`.
 

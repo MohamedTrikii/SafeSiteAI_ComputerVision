@@ -4,7 +4,7 @@ Owner: Skandar Souissi. Weights go to `services/person-service/weights/` (git-ig
 
 ## Data
 
-COCO pretrained weights + SH17 (Kaggle), class `Person`. Details and links: [docs/datasets.md](../../docs/datasets.md).
+COCO-pretrained torchvision detector + Open Images V7 `Person` (CC BY). Commercial-use sources only. Details and links: [docs/datasets.md](../../docs/datasets.md).
 Prepare the data once and publish it as a **private Kaggle Dataset** `safesight-person-data` shared with the team,
 then add `"<owner>/safesight-person-data"` to `dataset_sources` in `kernel-metadata.json`.
 

@@ -4,7 +4,7 @@ Owner: unassigned (innovation I1). Weights go to `services/fire-service/weights/
 
 ## Data
 
-D-Fire (fire + smoke, YOLO format). Details and links: [docs/datasets.md](../../docs/datasets.md).
+D-Fire (CC0, fire + smoke, YOLO format), without its `PublicDataset` images (third-party terms). Details and links: [docs/datasets.md](../../docs/datasets.md).
 Prepare the data once and publish it as a **private Kaggle Dataset** `safesight-fire-data` shared with the team,
 then add `"<owner>/safesight-fire-data"` to `dataset_sources` in `kernel-metadata.json`.
 

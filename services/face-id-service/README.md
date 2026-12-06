@@ -6,7 +6,7 @@ Innovation task · port **8004** · owner: unassigned (innovation I3)
 
 ## Goal
 
-Recognise enrolled workers from several views. FaceNet (facenet-pytorch, frozen) embeddings, head pose yaw/pitch/roll to pick the closest enrolled view, cosine similarity, threshold calibrated on FAR/FRR.
+Recognise enrolled workers from several views. Face embeddings from a model whose weights allow commercial use (VGGFace2-trained FaceNet weights do not), head pose yaw/pitch/roll to pick the closest enrolled view, cosine similarity, threshold calibrated on FAR/FRR.
 
 ## Routes
 

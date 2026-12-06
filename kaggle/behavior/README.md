@@ -4,7 +4,7 @@ Owner: unassigned (innovation I2). Weights go to `services/behavior-service/weig
 
 ## Data
 
-Roboflow dataset with `phone` + `cigarette` classes. Details and links: [docs/datasets.md](../../docs/datasets.md).
+Open Images V7 `Mobile phone` (CC BY) + a Roboflow cigarette dataset with a CC BY 4.0, MIT or CC0 license. Details and links: [docs/datasets.md](../../docs/datasets.md).
 Prepare the data once and publish it as a **private Kaggle Dataset** `safesight-behavior-data` shared with the team,
 then add `"<owner>/safesight-behavior-data"` to `dataset_sources` in `kernel-metadata.json`.
 

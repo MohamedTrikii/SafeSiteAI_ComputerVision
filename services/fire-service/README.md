@@ -26,5 +26,5 @@ PYTHONPATH=. uvicorn main:app --app-dir services/fire-service --port 8006 --relo
 
 ## TODO
 
-- [ ] Train on D-Fire (Kaggle notebook `kaggle/fire/`)
+- [ ] Train on D-Fire (CC0, without its `PublicDataset` images) in `kaggle/fire/`
 - [ ] Temporal smoothing for video to reduce false alarms

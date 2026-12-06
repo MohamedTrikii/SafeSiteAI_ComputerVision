@@ -175,6 +175,19 @@ en pixels de l'image d'origine. Exemples complets : [api-contracts.md](api-contr
   PYTHONPATH=. uvicorn main:app --app-dir services/vehicle-service --port 8003 --reload
   ```
 
+## 5 bis. Données et modèles : uniquement commercialisables
+
+SafeSight doit pouvoir être vendu plus tard. **Toute donnée et tout modèle pré-entraîné doivent autoriser l'usage
+commercial.** Détail et liste à jour : [docs/datasets.md](datasets.md).
+
+| Autorisé | Interdit |
+|---|---|
+| CC0, domaine public, CC BY (citer la source), MIT, Apache 2.0, BSD | CC BY-NC / NC-SA, « research only », pas de licence, images aspirées sur Google, YOLO d'Ultralytics (AGPL) sans licence payée |
+
+Avant d'utiliser un dataset : lire la licence **sur sa page** (Roboflow : *Cite this Project → License* ;
+GitHub : fichier `LICENSE` + README pour l'origine des images), puis l'ajouter au tableau de `docs/datasets.md`
+dans ta PR. Déjà exclus : SHWD, SH17, VGGFace2, Construction-Hazard-Detection.
+
 ## 6. Kaggle (entraînement GPU)
 
 On entraîne sur Kaggle (GPU gratuit, environ 30 h / semaine par compte). Le code reste dans GitHub, les notebooks
@@ -206,6 +219,7 @@ les logs sont sur la page du notebook.
 
 | Règle | Pourquoi |
 |---|---|
+| Licence de chaque source vérifiée et notée dans `docs/datasets.md` | Le produit doit rester commercialisable |
 | Clés API (Roboflow…) dans **Kaggle Secrets**, jamais dans le code | Notebook éditeur → *Add-ons → Secrets*, cocher le notebook |
 | Chaque dataset préparé est publié **une fois** en **Dataset Kaggle privé** partagé avec l'équipe | Tout le monde entraîne sur les mêmes données |
 | Publier : `bash scripts/kaggle.sh publish <dossier>` | Privé par défaut ; puis *Settings → Sharing* : ajouter les 2 autres |
