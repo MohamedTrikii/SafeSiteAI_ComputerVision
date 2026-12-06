@@ -114,9 +114,14 @@ Summary (details in [docs/git-workflow.md](docs/git-workflow.md)):
 * Commits: `feat(ppe): ... closes #12`. Each PR says `Closes #N` so its card moves to Done automatically.
 * Never commit weights, data or secrets. `shared/schemas.py` changes need all 3 members.
 
-## GitHub setup (once, by the lead)
+## GitHub setup and backlog
+
+Issues, labels and sprints live in [`.github/backlog/`](.github/backlog/README.md), one Markdown file per issue.
+Edit the files, then sync:
 
 ```bash
-# edit the variables at the top first (GitHub usernames)
-bash scripts/setup_github.sh
+bash scripts/setup_github.sh --dry-run                 # check the files, no GitHub call
+bash scripts/setup_github.sh                           # first time: repo, branches, board, issues, protection
+bash scripts/setup_github.sh --issues-only             # create new / newly "ready" issues
+bash scripts/setup_github.sh --issues-only --update    # also push file edits to existing issues
 ```
