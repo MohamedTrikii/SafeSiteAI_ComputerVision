@@ -24,6 +24,7 @@ Rules:
 |---|---|---|---|
 | PPE | [Roboflow Universe *Construction Site Safety*](https://universe.roboflow.com/roboflow-universe-projects/construction-site-safety) (`roboflow-universe-projects/construction-site-safety`) | **CC BY 4.0** (project page, checked 2026-12-06) | ✅ allowed, credit required (citation in the PPE section) |
 | PPE | [Hard Hat Workers v10](https://universe.roboflow.com/joseph-nelson/hard-hat-workers) (Northeastern University China) | **Public Domain** (project page and export README, checked 2026-12-06) | ✅ allowed |
+| PPE | [PPE-Unified v1.1](https://www.kaggle.com/datasets/quocdatlam/ppe-unified-v1fix-v11) (Kaggle `quocdatlam/ppe-unified-v1fix-v11`), merge of 3 Roboflow Universe exports | **CC BY 4.0** (Kaggle license field and README, each source CC BY 4.0, checked 2026-12-06) | ✅ allowed, credit the dataset and its 3 sources |
 | PPE, forklift | [Ultralytics Construction-PPE](https://docs.ultralytics.com/datasets/detect/construction-ppe) | **CC BY 4.0** (released by Ultralytics, LICENSE.txt in the archive) | ✅ allowed, credit Ultralytics |
 | PPE, persons | [Open Images V7](https://storage.googleapis.com/openimages/web/factsfigures_v7.html): classes *Helmet*, *Person* | annotations CC BY 4.0 (Google), images listed CC BY 2.0 | ✅ allowed (credit; Google does not guarantee each image's license) |
 | Fire / smoke | [D-Fire](https://github.com/gaiasd/DFireDataset) | CC0 1.0 for the collection | ✅ allowed **without** its `PublicDataset` images (HPWREN, FESB, FireNet keep their own terms) |
@@ -64,6 +65,7 @@ Mapping:
 | Construction Site Safety (css) | `Hardhat`, `Safety Vest` | `NO-Hardhat`, `NO-Safety Vest` | `Person` | Mask, Gloves, Safety Cone, Ladder, vehicles... |
 | Hard Hat Workers (hhw) | `helmet` | `head` (head without hard hat) | `person` | |
 | Ultralytics Construction-PPE (ucppe) | `helmet`, `vest` | `no_helmet`, `no_vest` | `Person` | gloves, boots, goggles (+ no_*), forklift |
+| PPE-Unified v1.1 (ppeu), folder `v1.1/` only | `helmet`, `vest` | `no_helmet`, `no_vest` | (no person class) | gloves, goggles, boots, mask (+ no_*) |
 
 Category 0 is reserved for the background (torchvision convention).
 
@@ -72,8 +74,8 @@ Category 0 is reserved for the background (torchvision convention).
 Built 2026-12-06 from 3 sources (8,390 images kept out of 8,752). Raw sources are private Kaggle Datasets:
 [`mtrikii/safesiteai-ppe-raw`](https://www.kaggle.com/datasets/mtrikii/safesiteai-ppe-raw) (css v30),
 `mtrikii/safesiteai-hardhat-raw` (hhw v10), `mtrikii/safesiteai-ultralytics-ppe-raw` (ucppe).
-Version 1 of [`mtrikii/safesiteai-ppe-data`](https://www.kaggle.com/datasets/mtrikii/safesiteai-ppe-data) held css only
-(473 images); version 2 holds the table below.
+Version 1 of [`mtrikii/safesiteai-ppe-data`](https://www.kaggle.com/datasets/mtrikii/safesiteai-ppe-data) holds the table below
+(published 2026-12-06; the earlier css-only draft was dropped).
 
 | Split | Images | PPE | No-PPE | No-PPE share | Persons |
 |---|---:|---:|---:|---:|---:|
@@ -124,15 +126,22 @@ Citations:
   (https://universe.roboflow.com/joseph-nelson/hard-hat-workers), Public Domain.
 * Construction-PPE: Ultralytics (https://docs.ultralytics.com/datasets/detect/construction-ppe), CC BY 4.0.
 
-### Candidates found, not yet checked
+### Other datasets checked (2026-12-06, license read through the Kaggle API)
 
-| Dataset | Content | License claimed | To do before use |
-|---|---|---|---|
-| Mendeley *Dataset of Personal Protective Equipment* (Data in Brief) | 2,286 images, helmets + reflective vests | CC BY 4.0 (dataset page) | open the Mendeley page, check license and image origin |
-| Figshare CHVG (doi 10.6084/m9.figshare.19625166.v1) | 4 colored hard hats + vests, 8 classes | CC BY 4.0 (paper) | check the Figshare page |
-| Roboflow *HardHat & SafetyVest* (ppe-kit-detection) | ~22k images | CC BY 4.0 | likely a merge of other datasets (possibly SHWD): check origin |
-| Roboflow *Safety-Vest-Hat* (chinmaya-bhat) | 2,146 images, helmet + vest | CC BY 4.0 | check page and origin |
-| CHV, Pictor-PPE, GDUT-HWD (GitHub) | helmets, vests | no license found on the original repos | research profile only, or ask the authors |
+| Dataset | Images | Classes | License | Decision |
+|---|---:|---|---|---|
+| Kaggle `ndomalau/personal-protective-equipment-ppe-dataset` | 4,060 | helmet, no_helmet, vest, no_vest, person | CC BY 4.0 | candidate: origin not stated, check before adding |
+| Kaggle `adilshamim8/safety-vests-detection-dataset` | 3,897 | Safety Vest, No Safety Vest | CC BY 4.0 | candidate for vests (from a Roboflow "Safety Vests" project) |
+| Kaggle `maryamborzoo/safety-helmet-and-vest` | 1,754 | helmet, vest | Apache 2.0 | low value (no No-PPE class), origin not stated |
+| Kaggle `andrewmvd/hard-hat-detection` | 5,000 | helmet, head, person | Public Domain | duplicate of Hard Hat Workers, not needed |
+| Kaggle `muhammetzahitaydn/hardhat-vest-dataset-v3` | 23,673 | helmet, vest, head | CC0 on Kaggle | ❌ contains SHWD (scraped images): the CC0 label does not clear them |
+| Kaggle `waquarahmed1/ppe-dataset` | | helmet, mask, vest, boots, glove | CC BY-SA 4.0 | ❌ share-alike, avoid in a product |
+| Kaggle `simuletic/cctv-ppe-compliance-detection-dataset` | | PPE | CC BY-NC 4.0 | ❌ non-commercial |
+| Kaggle `trainingdatapro/helmet-detection` | | helmet | CC BY-NC-ND 4.0 | ❌ non-commercial |
+| Kaggle `johnsyin97/hardhat-and-safety-vest-image-for-object-detection` | | helmet, vest | Unknown | ❌ no license |
+| Figshare CHVG (doi 10.6084/m9.figshare.19625166.v1) | | colored hard hats, vests | none in the Figshare API | ❌ until the authors state a license |
+| Mendeley *Dataset of Personal Protective Equipment* (Data in Brief) | 2,286 | helmets, reflective vests | CC BY 4.0 claimed | to check by hand (page not readable automatically) |
+| CHV, Pictor-PPE, GDUT-HWD (GitHub) | | helmets, vests | no license on the original repos | research profile only, or ask the authors |
 
 ## Persons
 

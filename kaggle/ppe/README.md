@@ -7,7 +7,7 @@ Owner: Mohamed Triki. Two Kaggle notebooks:
 | `kaggle/ppe/` | [`prepare_ppe_data.ipynb`](prepare_ppe_data.ipynb) | `<kaggle-username>/safesiteai-ppe-data-prep` (CPU, internet on) | P1, P2 |
 | `kaggle/ppe/train/` | [`train_ppe.ipynb`](train/train_ppe.ipynb) | `<kaggle-username>/safesiteai-ppe-training` (GPU) | P3, P4 |
 
-The data notebook merges 3 commercially usable sources into one 2-class dataset and you publish it as the private Kaggle Dataset
+The data notebook merges 4 commercially usable sources into one 2-class dataset and you publish it as the private Kaggle Dataset
 **`safesiteai-ppe-data`**. Every training run reads it from `/kaggle/input/safesiteai-ppe-data`.
 
 All commands run from the **repo root** (`safesiteai/`).
@@ -40,6 +40,7 @@ for the Roboflow key, which fails on some accounts.
 | Construction Site Safety v30 (`css`) | `<kaggle-username>/safesiteai-ppe-raw` | COCO | CC BY 4.0 |
 | Hard Hat Workers v10 (`hhw`) | `<kaggle-username>/safesiteai-hardhat-raw` | COCO | Public Domain |
 | Ultralytics Construction-PPE (`ucppe`) | `<kaggle-username>/safesiteai-ultralytics-ppe-raw` | YOLO | CC BY 4.0 |
+| PPE-Unified v1.1 (`ppeu`), folder `v1.1/` | `quocdatlam/ppe-unified-v1fix-v11` (public, attached as is) | YOLO | CC BY 4.0 |
 
 To add or refresh a Roboflow source, on your machine (key in the git-ignored `.env` at the repo root,
 `ROBOFLOW_API_KEY=...`):

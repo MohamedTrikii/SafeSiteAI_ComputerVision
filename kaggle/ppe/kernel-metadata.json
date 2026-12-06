@@ -10,7 +10,8 @@
   "dataset_sources": [
     "<kaggle-username>/safesiteai-ppe-raw",
     "<kaggle-username>/safesiteai-hardhat-raw",
-    "<kaggle-username>/safesiteai-ultralytics-ppe-raw"
+    "<kaggle-username>/safesiteai-ultralytics-ppe-raw",
+    "quocdatlam/ppe-unified-v1fix-v11"
   ],
   "competition_sources": [],
   "kernel_sources": []
