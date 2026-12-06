@@ -1,0 +1,13 @@
+{
+  "id": "<kaggle-username>/safesiteai-ppe-data-prep",
+  "title": "safesiteai-ppe-data-prep",
+  "code_file": "prepare_ppe_data.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_internet": true,
+  "dataset_sources": [],
+  "competition_sources": [],
+  "kernel_sources": []
+}
