@@ -1,0 +1,37 @@
+name: Bug
+description: Something does not work as expected
+title: "[Bug] "
+labels: []
+body:
+  - type: input
+    id: service
+    attributes:
+      label: Service / module
+      placeholder: ppe-service, orchestrator, dashboard, kaggle/ppe ...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      value: |
+        1. 
+        2. 
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "e.g. `docker compose logs ppe-service`"
+      render: shell
+  - type: input
+    id: commit
+    attributes:
+      label: Branch / commit

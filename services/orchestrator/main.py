@@ -3,6 +3,7 @@
 Pipeline for POST /v1/analyze:
   1. person-service                      (persons are needed by the next two)
   2. ppe-service || vehicle-service      (in parallel, asyncio.gather)
+     || face-id / behavior / fire         (innovation services, best effort: a failure adds a warning)
   3. zone rules (Shapely) on each person's foot point = bottom-center of its box
 """
 
@@ -21,6 +22,9 @@ from shapely.geometry import Point, Polygon
 
 from shared.schemas import (
     AnalyzeResponse,
+    BehaviorDetectResponse,
+    FaceIdResponse,
+    FireDetectResponse,
     HealthResponse,
     Person,
     PersonDetectResponse,
@@ -35,6 +39,10 @@ SERVICE_NAME = "orchestrator"
 PERSON_SERVICE_URL = os.getenv("PERSON_SERVICE_URL", "http://localhost:8001").rstrip("/")
 PPE_SERVICE_URL = os.getenv("PPE_SERVICE_URL", "http://localhost:8002").rstrip("/")
 VEHICLE_SERVICE_URL = os.getenv("VEHICLE_SERVICE_URL", "http://localhost:8003").rstrip("/")
+# Innovation services: empty URL = disabled.
+FACE_ID_SERVICE_URL = os.getenv("FACE_ID_SERVICE_URL", "").rstrip("/")
+BEHAVIOR_SERVICE_URL = os.getenv("BEHAVIOR_SERVICE_URL", "").rstrip("/")
+FIRE_SERVICE_URL = os.getenv("FIRE_SERVICE_URL", "").rstrip("/")
 HTTP_TIMEOUT_S = float(os.getenv("HTTP_TIMEOUT_S", "30"))
 ZONES_FILE = Path(os.getenv("ZONES_FILE", Path(__file__).parent / "zones.json"))
 
@@ -82,6 +90,19 @@ async def _post(
         raise HTTPException(502, f"{url} broke the contract: {e}") from e
 
 
+async def _optional(name: str, coro_factory, warnings: list[str]):
+    """Run an innovation-service call; on failure record a warning and return None."""
+    try:
+        return await coro_factory()
+    except HTTPException as e:
+        warnings.append(f"{name}: {e.detail}")
+        return None
+
+
+async def _skip():
+    return None
+
+
 @app.get("/health", response_model=HealthResponse)
 def health() -> HealthResponse:
     return HealthResponse(service=SERVICE_NAME)
@@ -116,12 +137,22 @@ async def analyze(
         persons_json = json.dumps([p.model_dump() for p in person_res.persons])
         common = {"image_id": image_id, "persons": persons_json}
 
-        # 2. PPE and vehicles in parallel.
-        ppe_res, vehicle_res = await asyncio.gather(
-            _post(client, f"{PPE_SERVICE_URL}/v1/ppe/detect", PPEDetectResponse,
-                  files={"image": file_part}, data=common),
+        # 2. PPE and vehicles (required) + innovation services (optional), all in parallel.
+        warnings: list[str] = []
+        files = {"image": file_part}
+
+        def opt(name: str, url: str, path: str, model, data: dict):
+            if not url:
+                return _skip()
+            return _optional(name, lambda: _post(client, f"{url}{path}", model, files=files, data=data), warnings)
+
+        ppe_res, vehicle_res, face_res, behavior_res, fire_res = await asyncio.gather(
+            _post(client, f"{PPE_SERVICE_URL}/v1/ppe/detect", PPEDetectResponse, files=files, data=common),
             _post(client, f"{VEHICLE_SERVICE_URL}/v1/vehicles/detect", VehicleDetectResponse,
-                  files={"image": file_part}, data=common),
+                  files=files, data=common),
+            opt("face-id-service", FACE_ID_SERVICE_URL, "/v1/faces/identify", FaceIdResponse, common),
+            opt("behavior-service", BEHAVIOR_SERVICE_URL, "/v1/behaviors/detect", BehaviorDetectResponse, common),
+            opt("fire-service", FIRE_SERVICE_URL, "/v1/fire/detect", FireDetectResponse, {"image_id": image_id}),
         )
 
     # 3. zone rules.
@@ -134,5 +165,9 @@ async def analyze(
         vehicles=vehicle_res.vehicles,
         proximity=vehicle_res.proximity,
         zones=zone_statuses,
+        identities=face_res.identities if face_res else [],
+        behaviors=behavior_res.behaviors if behavior_res else [],
+        hazards=fire_res.hazards if fire_res else [],
+        warnings=warnings,
         processing_ms=round((time.perf_counter() - t0) * 1000, 2),
     )

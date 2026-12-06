@@ -1,0 +1,20 @@
+# Placeholders are replaced by scripts/setup_github.sh with the real GitHub usernames.
+# Last matching rule wins.
+
+*                               @MOHAMED_GH
+
+/services/ppe-service/          @MOHAMED_GH
+/kaggle/ppe/                    @MOHAMED_GH
+/services/vehicle-service/      @IBRAHIM_GH
+/kaggle/vehicle/                @IBRAHIM_GH
+/services/person-service/       @SKANDAR_GH
+/kaggle/person/                 @SKANDAR_GH
+
+# Shared areas: any member can review.
+/services/orchestrator/         @MOHAMED_GH @IBRAHIM_GH @SKANDAR_GH
+/dashboard/                     @MOHAMED_GH @IBRAHIM_GH @SKANDAR_GH
+/docker-compose.yml             @MOHAMED_GH @IBRAHIM_GH @SKANDAR_GH
+
+# Contract: all 3 members must be asked (see docs/git-workflow.md).
+/shared/                        @MOHAMED_GH @IBRAHIM_GH @SKANDAR_GH
+/docs/api-contracts.md          @MOHAMED_GH @IBRAHIM_GH @SKANDAR_GH
