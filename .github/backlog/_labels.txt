@@ -1,0 +1,17 @@
+# name|color (hex, no #)|description. Edit and re-run the script: existing labels are updated.
+area:ppe|1D76DB|PPE module (ppe-service, kaggle/ppe)
+area:vehicle|0E8A16|Vehicle detection and proximity
+area:person|5319E7|Person detection and tracking
+area:orchestrator|006B75|Orchestrator, zones and capacity
+area:dashboard|C5DEF5|Streamlit dashboard
+area:infra|BFD4F2|Docker, CI, repo, GitHub setup
+type:data|FBCA04|Dataset download, mapping, publishing
+type:model|D93F0B|Model training
+type:eval|F9D0C4|Metrics and error analysis
+type:service|0052CC|FastAPI microservice
+type:test|BFDADC|Tests
+type:docs|0075CA|Documentation and report
+innovation|FF69B4|Innovation task (open, unassigned)
+priority:high|B60205|Do first
+priority:medium|E99695|Normal priority
+blocked|000000|Waiting on something else

@@ -1,0 +1,5 @@
+# One milestone per line. Line number (1, 2, 3...) = the "milestone:" value in the issue files.
+# Renaming a line creates a new milestone; rename the old one on GitHub too.
+Sprint 1 — Setup & Data (J1–J4)
+Sprint 2 — Models & Services (J5–J9)
+Sprint 3 — Innovations & Integration (J10–J14)
