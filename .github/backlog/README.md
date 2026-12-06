@@ -23,6 +23,11 @@ Issue body in Markdown. {{DOD}} is replaced by _definition-of-done.md.
 | check my edits without touching GitHub | `bash scripts/setup_github.sh --dry-run` |
 | add a label / a sprint | a line in `_labels.txt` / `_milestones.txt` |
 
+Key prefixes: `S` setup, `P` PPE, `V` vehicles, `H` persons, `O` orchestrator, `I` innovation, `E` epic.
+
+**Careful with `--update`:** the file overwrites the issue title and body, including boxes ticked on GitHub.
+For an issue in progress, tick boxes on GitHub and skip `--update` (or tick them in the file too).
+
 Without `--update` the script never overwrites an existing issue, so edits made on GitHub are kept.
 With `--update` the file wins (title, body, milestone, assignee; labels are only added, never removed).
 Closing or deleting an issue is done on GitHub, not here.

@@ -8,6 +8,8 @@ person-vehicle **proximity**, and applies **zone rules** (forbidden areas, capac
 Models are trained on **Kaggle** (GPU), code lives on **GitHub**, work is tracked on the
 **[SafeSight Board](https://github.com/users/MohamedTrikii/projects/10)** (GitHub Project).
 
+> **New on the team? Start with the [team guide (FR)](docs/guide-equipe.md).**
+
 > Status: **skeleton**. Every service returns valid dummy data that matches the contracts; no ML is wired in yet.
 
 ## Team
@@ -90,17 +92,17 @@ PYTHONPATH=. uvicorn main:app --app-dir services/ppe-service --port 8002 --reloa
 
 Each `kaggle/<module>/` folder holds a notebook and a `kernel-metadata.json` (`enable_gpu: true`), pushed with the Kaggle CLI.
 
-1. `pip install kaggle`, create an API token (Kaggle > Settings > API > *Create New Token*), put `kaggle.json` in
-   `~/.kaggle/` (Linux/macOS) or `C:\Users\<you>\.kaggle\` (Windows). Never commit it.
-2. Replace `<kaggle-username>` in `kaggle/<module>/kernel-metadata.json`.
+1. `pip install --user kaggle`, then `py -m kaggle auth login` (browser). Never commit a Kaggle token.
+2. `git config safesight.kaggleUser <your-kaggle-username>`: `scripts/kaggle.sh` fills `<kaggle-username>`
+   in `kernel-metadata.json` at push time, so every member pushes under their own account.
 3. API keys (Roboflow) go in **Kaggle Secrets**, attached to the notebook, never in the code.
 4. Prepare the data once and publish it as a **private Kaggle Dataset** shared with the team
    (see [docs/datasets.md](docs/datasets.md)); training notebooks read it from `/kaggle/input/`.
 5. Push, follow, download:
    ```bash
-   kaggle kernels push -p kaggle/ppe
-   kaggle kernels status <kaggle-username>/safesight-ppe-data-prep
-   kaggle kernels output <kaggle-username>/<kernel-slug> -p services/ppe-service/weights
+   bash scripts/kaggle.sh push   ppe/train
+   bash scripts/kaggle.sh status ppe/train
+   bash scripts/kaggle.sh output ppe/train services/ppe-service/weights
    ```
 
 Weights go to the service's git-ignored `weights/` folder, mounted read-only by `docker-compose.yml`.
