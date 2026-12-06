@@ -33,9 +33,11 @@ pip install kaggle
 * Top cell of `prepare_ppe_data.ipynb`:
   * `ROBOFLOW_WORKSPACE`, `ROBOFLOW_PROJECT`: check them on the dataset's Roboflow Universe page (URL
     `universe.roboflow.com/<workspace>/<project>`). `ROBOFLOW_VERSION = None` takes the latest version.
+  * **`ROBOFLOW_LICENSE` (required)**: open the project page on Roboflow Universe, section *Cite this Project*,
+    copy the **License** exactly (e.g. `"CC BY 4.0"`). The notebook **stops** unless it is commercially usable
+    (CC BY, CC0, MIT, Apache, BSD, Public Domain). Policy: [docs/datasets.md](../../docs/datasets.md).
   * `KAGGLE_USERNAME`: used for the `id` in `dataset-metadata.json`.
-* Optional SHWD: add the slug of a Kaggle copy of SHWD to `dataset_sources`, e.g. `"<owner>/<shwd-slug>"`.
-  `SHWD_DIR = "auto"` finds the folder that holds `Annotations/` + `JPEGImages/` under `/kaggle/input`.
+* SHWD is **disabled** (`SHWD_DIR = None`): its images were scraped from search engines, not commercially usable.
 * Other label names in your dataset version? Extend `CLASS_MAP` (per source). The notebook prints every original
   class with where it goes (`PPE`, `No-PPE`, `persons.json`, `dropped`).
 
@@ -60,10 +62,9 @@ kaggle kernels status <kaggle-username>/safesiteai-ppe-data-prep
 
 The run takes a few minutes (no GPU needed). What it does:
 
-1. Downloads the Roboflow export in COCO format (to `/tmp`, so raw data is not in the outputs). Reads SHWD (VOC) if attached.
+1. Checks the source license, then downloads the Roboflow export in COCO format (to `/tmp`, so raw data is not in the outputs).
 2. Prints the original classes with instance / image counts and shows 6 random annotated images.
-3. Maps classes: `Hardhat`, `Safety Vest`, SHWD `hat` → **PPE** (id 1); `NO-Hardhat`, `NO-Safety Vest`,
-   SHWD `person` (bare head) → **No-PPE** (id 2); `Person` → `persons.json`; everything else dropped.
+3. Maps classes: `Hardhat`, `Safety Vest` → **PPE** (id 1); `NO-Hardhat`, `NO-Safety Vest` → **No-PPE** (id 2); `Person` → `persons.json`; everything else dropped.
    Boxes are clipped to the image.
 4. Removes unreadable files, images left with no PPE / No-PPE box, and duplicates (same bytes or same perceptual hash).
 5. Splits by **image group**: Roboflow's augmented copies (`<name>.rf.<hash>.jpg`) share a group and always land in
@@ -78,7 +79,7 @@ Output, in `/kaggle/working/safesiteai-ppe-data/`:
 | `ppe_train.json`, `ppe_val.json`, `ppe_test.json` | COCO, categories 1 = PPE, 2 = No-PPE (0 = background in torchvision). `bbox` = `[x, y, w, h]` |
 | `persons.json` | COCO, `Person` boxes, same image ids, field `split` (for the association rule, P5) |
 | `images/{train,val,test}/` | images, renamed `<source>_<id>.jpg`; `original_file` keeps the old name |
-| `stats.json` | images, PPE / No-PPE / persons per split, No-PPE share, what was removed, config |
+| `stats.json` | images, PPE / No-PPE / persons per split, No-PPE share, what was removed, config and **source licenses** |
 | `dataset-metadata.json` | Kaggle Dataset metadata (`id` = `<user>/safesiteai-ppe-data`) |
 
 A warning is printed (and stored in `stats.json`) if No-PPE is under 20 % of the instances.
