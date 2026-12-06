@@ -6,7 +6,7 @@ person-vehicle **proximity**, and applies **zone rules** (forbidden areas, capac
 **fire / smoke**, **phone / cigarette** and **multi-view face identification**.
 
 Models are trained on **Kaggle** (GPU), code lives on **GitHub**, work is tracked on the
-**[SafeSight Board](PROJECT_BOARD_URL)** (GitHub Project).
+**[SafeSight Board](https://github.com/users/MohamedTrikii/projects/10)** (GitHub Project).
 
 > Status: **skeleton**. Every service returns valid dummy data that matches the contracts; no ML is wired in yet.
 
@@ -14,9 +14,9 @@ Models are trained on **Kaggle** (GPU), code lives on **GitHub**, work is tracke
 
 | Member | GitHub | Main module | Owns |
 |---|---|---|---|
-| Mohamed Triki (lead) | @MOHAMED_GH | PPE | `services/ppe-service/`, `kaggle/ppe/` |
-| Ibrahim Ben Abdallah | @IBRAHIM_GH | Vehicles & proximity | `services/vehicle-service/`, `kaggle/vehicle/` |
-| Skandar Souissi | @SKANDAR_GH | Persons & tracking | `services/person-service/`, `kaggle/person/` |
+| Mohamed Triki (lead) | @MohamedTrikii | PPE | `services/ppe-service/`, `kaggle/ppe/` |
+| Ibrahim Ben Abdallah | @Ibrahim5501 | Vehicles & proximity | `services/vehicle-service/`, `kaggle/vehicle/` |
+| Skandar Souissi | @skandarsouissi | Persons & tracking | `services/person-service/`, `kaggle/person/` |
 
 Innovation tasks (fire, behaviour, face ID) and the orchestrator epic are unassigned: take the issue on the board.
 
