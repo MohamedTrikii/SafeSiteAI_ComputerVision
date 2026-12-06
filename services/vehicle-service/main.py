@@ -26,7 +26,7 @@ PIXELS_PER_METER = float(os.getenv("PIXELS_PER_METER", "100"))
 DANGER_M = float(os.getenv("DANGER_DISTANCE_M", "2.0"))
 WARNING_M = float(os.getenv("WARNING_DISTANCE_M", "5.0"))
 
-app = FastAPI(title="SafeSite vehicle-service", version="0.1.0")
+app = FastAPI(title="SafeSight vehicle-service", version="0.1.0")
 
 _persons_adapter = TypeAdapter(list[Person])
 

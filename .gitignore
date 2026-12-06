@@ -3,7 +3,12 @@
 *.pth
 *.onnx
 data/
+datasets/
+runs/
 weights/
+gallery/
+safesight-ppe-data/
+*-data/images/
 
 # Python
 __pycache__/

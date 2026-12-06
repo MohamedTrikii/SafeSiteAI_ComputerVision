@@ -1,10 +1,24 @@
-# SafeSite
+# SafeSight
 
-Computer-vision safety platform for construction and industrial sites, built as microservices.
-From one camera image it detects **persons**, checks **PPE** compliance (helmet / vest), detects **vehicles**
-and person-vehicle **proximity**, and applies **zone rules** (forbidden areas, capacity limits).
+AI safety monitoring for factories and construction sites, built as computer-vision microservices.
+From one camera image it detects **persons**, checks **PPE** compliance (helmet / vest), detects **vehicles** and
+person-vehicle **proximity**, and applies **zone rules** (forbidden areas, capacity limits). Innovation modules add
+**fire / smoke**, **phone / cigarette** and **multi-view face identification**.
+
+Models are trained on **Kaggle** (GPU), code lives on **GitHub**, work is tracked on the
+**[SafeSight Board](PROJECT_BOARD_URL)** (GitHub Project).
 
 > Status: **skeleton**. Every service returns valid dummy data that matches the contracts; no ML is wired in yet.
+
+## Team
+
+| Member | GitHub | Main module | Owns |
+|---|---|---|---|
+| Mohamed Triki (lead) | @MOHAMED_GH | PPE | `services/ppe-service/`, `kaggle/ppe/` |
+| Ibrahim Ben Abdallah | @IBRAHIM_GH | Vehicles & proximity | `services/vehicle-service/`, `kaggle/vehicle/` |
+| Skandar Souissi | @SKANDAR_GH | Persons & tracking | `services/person-service/`, `kaggle/person/` |
+
+Innovation tasks (fire, behaviour, face ID) and the orchestrator epic are unassigned: take the issue on the board.
 
 ## Architecture
 
@@ -15,32 +29,29 @@ and person-vehicle **proximity**, and applies **zone rules** (forbidden areas, c
                        │ 1. persons
                        ▼
                person-service :8001
-                       │ 2. in parallel (asyncio.gather)
-            ┌──────────┴──────────┐
-            ▼                     ▼
-     ppe-service :8002     vehicle-service :8003
+                       │ 2. all in parallel (asyncio.gather)
+   ┌──────────────┬────┴─────────┬────────────────┬───────────────┐
+   ▼              ▼              ▼                ▼               ▼
+ ppe :8002   vehicle :8003   face-id :8004   behavior :8005   fire :8006
+ (required)  (required)      └──────── innovation, best effort ──────┘
 ```
 
 | Path | What |
 |---|---|
-| `services/person-service/` | FastAPI, person detection (+ tracking) |
-| `services/ppe-service/` | FastAPI, PPE / No-PPE detection per person |
-| `services/vehicle-service/` | FastAPI, vehicle detection + proximity |
-| `services/orchestrator/` | FastAPI, `/v1/analyze`, zone rules, `zones.json` |
+| `services/person-service/` | person detection (+ tracking) |
+| `services/ppe-service/` | PPE / No-PPE detection, status per person |
+| `services/vehicle-service/` | vehicle detection + proximity |
+| `services/orchestrator/` | `/v1/analyze`, zone rules, `zones.json` |
+| `services/face-id-service/` | innovation: multi-view face recognition (FaceNet) |
+| `services/behavior-service/` | innovation: phone / cigarette detection |
+| `services/fire-service/` | innovation: fire / smoke detection (D-Fire) |
 | `dashboard/` | Streamlit UI |
-| `shared/schemas.py` | Pydantic v2 models shared by all services |
-| `kaggle/{ppe,vehicle,person}/` | Kaggle training notebooks + `kernel-metadata.json` |
-| `docs/api-contracts.md` | Every route with request/response examples |
+| `shared/schemas.py` | Pydantic v2 contracts shared by all services |
+| `kaggle/<module>/` | Kaggle notebooks + `kernel-metadata.json` |
+| `docs/` | [API contracts](docs/api-contracts.md), [git workflow](docs/git-workflow.md), [datasets](docs/datasets.md) |
+| `scripts/setup_github.sh` | creates repo, labels, milestones, board, issues, branch protection |
 
-## Team
-
-| Member | Area | Owns |
-|---|---|---|
-| Mohamed Triki | PPE | `services/ppe-service/`, `kaggle/ppe/` |
-| Ibrahim Ben Abdallah | Vehicles | `services/vehicle-service/`, `kaggle/vehicle/` |
-| Skandar Souissi | Persons | `services/person-service/`, `kaggle/person/` |
-
-`shared/`, `services/orchestrator/`, `dashboard/` and `docs/` are shared: changes there need a review from another member.
+Each service has a README with its goal, routes and TODO.
 
 ## Run
 
@@ -54,7 +65,7 @@ docker compose up --build        # add -d to run in the background
 |---|---|
 | http://localhost:8501 | Dashboard |
 | http://localhost:8000/docs | Orchestrator Swagger UI |
-| http://localhost:8001/docs, :8002/docs, :8003/docs | Service Swagger UIs |
+| http://localhost:8001/docs … :8006/docs | Service Swagger UIs (person, ppe, vehicle, face-id, behavior, fire) |
 
 Quick test:
 
@@ -64,6 +75,7 @@ curl -F "image=@any_image.jpg" http://localhost:8000/v1/analyze
 
 Zones are configured in `services/orchestrator/zones.json` (pixels). Rebuild the orchestrator after editing it,
 or pass a `zones` form field to `/v1/analyze` for a one-off override.
+To disable an innovation service, set its `*_SERVICE_URL` to `""` in `docker-compose.yml`.
 
 ### Run one service without Docker
 
@@ -74,44 +86,37 @@ pip install -r services/ppe-service/requirements.txt
 PYTHONPATH=. uvicorn main:app --app-dir services/ppe-service --port 8002 --reload
 ```
 
-The orchestrator reads `PERSON_SERVICE_URL`, `PPE_SERVICE_URL`, `VEHICLE_SERVICE_URL` (defaults: `http://localhost:800{1,2,3}`).
+## Train on Kaggle
+
+Each `kaggle/<module>/` folder holds a notebook and a `kernel-metadata.json` (`enable_gpu: true`), pushed with the Kaggle CLI.
+
+1. `pip install kaggle`, create an API token (Kaggle > Settings > API > *Create New Token*), put `kaggle.json` in
+   `~/.kaggle/` (Linux/macOS) or `C:\Users\<you>\.kaggle\` (Windows). Never commit it.
+2. Replace `<kaggle-username>` in `kaggle/<module>/kernel-metadata.json`.
+3. API keys (Roboflow) go in **Kaggle Secrets**, attached to the notebook, never in the code.
+4. Prepare the data once and publish it as a **private Kaggle Dataset** shared with the team
+   (see [docs/datasets.md](docs/datasets.md)); training notebooks read it from `/kaggle/input/`.
+5. Push, follow, download:
+   ```bash
+   kaggle kernels push -p kaggle/ppe
+   kaggle kernels status <kaggle-username>/safesight-ppe-data-prep
+   kaggle kernels output <kaggle-username>/<kernel-slug> -p services/ppe-service/weights
+   ```
+
+Weights go to the service's git-ignored `weights/` folder, mounted read-only by `docker-compose.yml`.
 
 ## Git workflow
 
-* `main` is always runnable (`docker compose up` works). No direct pushes: everything goes through a pull request.
-* One long-lived branch per member:
-  * `feature/ppe`: Mohamed Triki
-  * `feature/vehicle`: Ibrahim Ben Abdallah
-  * `feature/person`: Skandar Souissi
-* Flow:
-  ```bash
-  git checkout feature/ppe
-  git pull origin main             # stay up to date with main
-  # ... work, commit ...
-  git push origin feature/ppe
-  # open a pull request feature/ppe -> main, get one review, merge
-  ```
-* A contract change (`shared/schemas.py`) must update `docs/api-contracts.md` in the same PR and be reviewed by
-  the members whose services consume it.
-* Never commit weights (`*.pt`, `*.pth`), datasets (`data/`), `.env` or `kaggle.json`: they are in `.gitignore`.
-* Commit messages: `feat(ppe): ...`, `fix(orchestrator): ...`, `docs: ...`, `chore: ...`.
+Summary (details in [docs/git-workflow.md](docs/git-workflow.md)):
 
-## Training on Kaggle
+* `main` is protected (PR + 1 approval) and always runnable.
+* One branch per member: `feature/ppe`, `feature/vehicle`, `feature/person`. Pull `main` into it every day.
+* Commits: `feat(ppe): ... closes #12`. Each PR says `Closes #N` so its card moves to Done automatically.
+* Never commit weights, data or secrets. `shared/schemas.py` changes need all 3 members.
 
-Each `kaggle/<area>/` folder holds a notebook and a `kernel-metadata.json`, pushed with the Kaggle CLI.
+## GitHub setup (once, by the lead)
 
-1. `pip install kaggle`, then create an API token (Kaggle > Settings > API > *Create New Token*) and put
-   `kaggle.json` in `~/.kaggle/` (Linux/macOS) or `C:\Users\<you>\.kaggle\` (Windows). Never commit it.
-2. In `kaggle/<area>/kernel-metadata.json`, replace `<kaggle-username>` with your Kaggle username.
-3. Push and run on Kaggle's GPU:
-   ```bash
-   kaggle kernels push -p kaggle/ppe
-   kaggle kernels status <kaggle-username>/safesite-ppe-training
-   ```
-4. Download the outputs into the service's git-ignored `weights/` folder:
-   ```bash
-   kaggle kernels output <kaggle-username>/safesite-ppe-training -p services/ppe-service/weights
-   ```
-
-API keys used by notebooks (e.g. Roboflow) go in **Kaggle Secrets**, never in the notebook.
-See `kaggle/<area>/README.md` for area-specific details.
+```bash
+# edit the variables at the top first (GitHub usernames)
+bash scripts/setup_github.sh
+```

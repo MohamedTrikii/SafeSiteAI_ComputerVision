@@ -1,0 +1,33 @@
+name: Task
+description: A unit of work (data, model, eval, service, test, docs, infra)
+title: "[Area] "
+labels: []
+body:
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Why this task exists, links to the epic / related issues / docs.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Verifiable checklist. The task is done when every box is ticked.
+      value: |
+        - [ ] 
+        - [ ] 
+    validations:
+      required: true
+  - type: checkboxes
+    id: dod
+    attributes:
+      label: Definition of done
+      options:
+        - label: Code merged into main through a PR that says "Closes #<this issue>"
+        - label: "`docker compose up` still works, /health OK on every service"
+        - label: Tests added or updated where relevant
+        - label: Docs / README updated (api-contracts.md if a contract changed)
+        - label: No weights, data or secrets committed
+        - label: Metrics or screenshots attached to the PR for model work

@@ -1,6 +1,6 @@
 {
-  "id": "<kaggle-username>/safesite-person-training",
-  "title": "safesite-person-training",
+  "id": "<kaggle-username>/safesight-person-training",
+  "title": "safesight-person-training",
   "code_file": "train_person.ipynb",
   "language": "python",
   "kernel_type": "notebook",

@@ -14,7 +14,7 @@ from shared.schemas import HealthResponse, Person, PPEDetection, PPEDetectRespon
 
 SERVICE_NAME = "ppe-service"
 
-app = FastAPI(title="SafeSite ppe-service", version="0.1.0")
+app = FastAPI(title="SafeSight ppe-service", version="0.1.0")
 
 _persons_adapter = TypeAdapter(list[Person])
 

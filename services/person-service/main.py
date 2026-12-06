@@ -12,7 +12,7 @@ from shared.schemas import HealthResponse, Person, PersonDetectResponse
 
 SERVICE_NAME = "person-service"
 
-app = FastAPI(title="SafeSite person-service", version="0.1.0")
+app = FastAPI(title="SafeSight person-service", version="0.1.0")
 
 
 def detect_persons(image_bytes: bytes) -> list[Person]:

@@ -1,4 +1,4 @@
-"""SafeSite dashboard: upload an image, call the orchestrator, show the result."""
+"""SafeSight dashboard: upload an image, call the orchestrator, show the result."""
 
 import io
 import os
@@ -16,10 +16,12 @@ COLORS = {
     "vehicle": (234, 179, 8),
     "forbidden": (239, 68, 68),
     "capacity": (168, 85, 247),
+    "hazard": (249, 115, 22),
+    "behavior": (236, 72, 153),
 }
 
-st.set_page_config(page_title="SafeSite", layout="wide")
-st.title("SafeSite: site safety analysis")
+st.set_page_config(page_title="SafeSight", layout="wide")
+st.title("SafeSight: site safety analysis")
 st.caption(f"Orchestrator: {ORCHESTRATOR_URL}")
 
 uploaded = st.file_uploader("Image", type=["jpg", "jpeg", "png"])
@@ -62,6 +64,16 @@ if st.button("Analyze", type="primary"):
         draw.rectangle(v["box"], outline=COLORS["vehicle"], width=3)
         draw.text((v["box"][0] + 3, v["box"][1] + 3), v["label"], fill=COLORS["vehicle"])
 
+    for h in res.get("hazards", []):
+        draw.rectangle(h["box"], outline=COLORS["hazard"], width=3)
+        draw.text((h["box"][0] + 3, h["box"][1] + 3), h["label"], fill=COLORS["hazard"])
+    for b in res.get("behaviors", []):
+        draw.rectangle(b["box"], outline=COLORS["behavior"], width=2)
+        draw.text((b["box"][0] + 3, b["box"][1] + 3), b["label"], fill=COLORS["behavior"])
+
+    for w in res.get("warnings", []):
+        st.warning(w)
+
     left, right = st.columns([3, 2])
     left.image(canvas, use_container_width=True)
 
@@ -85,6 +97,12 @@ if st.button("Analyze", type="primary"):
     right.dataframe(res["proximity"], hide_index=True)
     right.subheader("Zones")
     right.dataframe(res["zones"], hide_index=True)
+
+    right.subheader("Innovations")
+    right.caption("Fire / smoke, phone / cigarette, face identification")
+    right.dataframe(res.get("hazards", []), hide_index=True)
+    right.dataframe(res.get("behaviors", []), hide_index=True)
+    right.dataframe(res.get("identities", []), hide_index=True)
 
     with st.expander("Raw JSON"):
         st.json(res)

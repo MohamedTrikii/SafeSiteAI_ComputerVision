@@ -1,4 +1,4 @@
-"""Pydantic v2 models shared by every SafeSite service.
+"""Pydantic v2 models shared by every SafeSight service.
 
 Conventions
 -----------
@@ -16,7 +16,7 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, Field, model_validator
 
-SCHEMA_VERSION = "0.1.0"
+SCHEMA_VERSION = "0.2.0"
 
 
 # ---------------------------------------------------------------------------
@@ -80,6 +80,35 @@ class Proximity(BaseModel):
     level: Literal["safe", "warning", "danger"]
 
 
+class Identity(BaseModel):
+    """face-id-service (innovation): who a person is, from enrolled team photos."""
+
+    person_id: int
+    name: str | None = Field(default=None, description="Enrolled name; null = unknown")
+    similarity: float = Field(ge=-1.0, le=1.0, description="Cosine similarity of the best match")
+    matched: bool = Field(description="similarity >= calibrated threshold")
+    view: Literal["front", "left", "right", "up", "unknown"] = "unknown"
+    face_box: Box | None = None
+
+
+class Behavior(BaseModel):
+    """behavior-service (innovation): unsafe behaviour attached to a person."""
+
+    person_id: int | None = Field(default=None, description="null = not associated with a person")
+    label: Literal["phone", "cigarette"]
+    box: Box
+    score: Score
+
+
+class Hazard(BaseModel):
+    """fire-service (innovation): fire or smoke region in the image."""
+
+    label: Literal["fire", "smoke"]
+    box: Box
+    score: Score
+    level: Literal["warning", "danger"]
+
+
 class ZoneStatus(BaseModel):
     zone: str
     type: Literal["forbidden", "capacity"]
@@ -95,6 +124,11 @@ class AnalyzeResponse(BaseModel):
     vehicles: list[Vehicle]
     proximity: list[Proximity]
     zones: list[ZoneStatus]
+    # Innovation services: empty when the service is disabled or unreachable.
+    identities: list[Identity] = Field(default_factory=list)
+    behaviors: list[Behavior] = Field(default_factory=list)
+    hazards: list[Hazard] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list, description="Non-fatal issues, e.g. an optional service down")
     processing_ms: float = Field(ge=0.0)
 
 
@@ -139,4 +173,22 @@ class VehicleDetectResponse(BaseModel):
     image_id: str
     vehicles: list[Vehicle]
     proximity: list[Proximity]
+    processing_ms: float = Field(ge=0.0)
+
+
+class FaceIdResponse(BaseModel):
+    image_id: str
+    identities: list[Identity]
+    processing_ms: float = Field(ge=0.0)
+
+
+class BehaviorDetectResponse(BaseModel):
+    image_id: str
+    behaviors: list[Behavior]
+    processing_ms: float = Field(ge=0.0)
+
+
+class FireDetectResponse(BaseModel):
+    image_id: str
+    hazards: list[Hazard]
     processing_ms: float = Field(ge=0.0)

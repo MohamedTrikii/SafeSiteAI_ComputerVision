@@ -1,4 +1,4 @@
-# SafeSite API contracts
+# SafeSight API contracts
 
 Source of truth for the models: [`shared/schemas.py`](../shared/schemas.py).
 **A change to a contract = a change to `shared/schemas.py` + this file, in the same pull request.**
@@ -23,6 +23,9 @@ Source of truth for the models: [`shared/schemas.py`](../shared/schemas.py).
 | person-service | 8001 | Skandar Souissi |
 | ppe-service | 8002 | Mohamed Triki |
 | vehicle-service | 8003 | Ibrahim Ben Abdallah |
+| face-id-service (innovation) | 8004 | unassigned |
+| behavior-service (innovation) | 8005 | unassigned |
+| fire-service (innovation) | 8006 | unassigned |
 | dashboard (Streamlit) | 8501 | shared |
 
 Each FastAPI service also serves interactive docs at `/docs` (Swagger UI) and its schema at `/openapi.json`.
@@ -43,7 +46,9 @@ Each FastAPI service also serves interactive docs at `/docs` (Swagger UI) and it
 
 ### `POST /v1/analyze`
 
-Full pipeline: person-service, then ppe-service and vehicle-service **in parallel**, then zone rules.
+Full pipeline: person-service, then ppe-service, vehicle-service and the innovation services **in parallel**,
+then zone rules. Innovation services are best effort: if one is disabled (empty `*_SERVICE_URL`) or fails,
+its list is empty and a message is added to `warnings`; the request still succeeds.
 
 **Request** (`multipart/form-data`)
 
@@ -82,6 +87,19 @@ curl -F "image=@site.jpg" http://localhost:8000/v1/analyze
     { "zone": "machinery_area", "type": "forbidden", "count": 1, "max": null, "alert": true },
     { "zone": "loading_bay", "type": "capacity", "count": 2, "max": 1, "alert": true }
   ],
+  "identities": [
+    { "person_id": 1, "name": "demo-worker", "similarity": 0.83, "matched": true, "view": "front",
+      "face_box": [100.0, 150.0, 220.0, 216.0] },
+    { "person_id": 2, "name": null, "similarity": 0.41, "matched": false, "view": "front",
+      "face_box": [500.0, 200.0, 610.0, 272.0] }
+  ],
+  "behaviors": [
+    { "person_id": 1, "label": "phone", "box": [172.0, 183.0, 220.0, 232.5], "score": 0.74 }
+  ],
+  "hazards": [
+    { "label": "smoke", "box": [900.0, 40.0, 1100.0, 200.0], "score": 0.66, "level": "warning" }
+  ],
+  "warnings": [],
   "processing_ms": 18.42
 }
 ```
@@ -210,6 +228,60 @@ One entry per (person, vehicle) pair.
 
 ---
 
+## face-id-service (8004, innovation)
+
+### `POST /v1/faces/identify`
+
+**Request**: `image`, `persons`, `image_id` (same as ppe-service). **Response 200**: `FaceIdResponse`
+
+```json
+{
+  "image_id": "3f2b9c0e8d7a4b1c9e6f5a4d3c2b1a00",
+  "identities": [
+    { "person_id": 1, "name": "demo-worker", "similarity": 0.83, "matched": true, "view": "front",
+      "face_box": [100.0, 150.0, 220.0, 216.0] }
+  ],
+  "processing_ms": 0.05
+}
+```
+
+`matched = similarity >= threshold` (threshold calibrated on FAR/FRR). `name` is `null` when not matched.
+`view` is the enrolled view used for the comparison, chosen from the head pose (yaw / pitch / roll).
+
+## behavior-service (8005, innovation)
+
+### `POST /v1/behaviors/detect`
+
+**Request**: `image`, `persons`, `image_id`. **Response 200**: `BehaviorDetectResponse`
+
+```json
+{
+  "image_id": "3f2b9c0e8d7a4b1c9e6f5a4d3c2b1a00",
+  "behaviors": [ { "person_id": 1, "label": "phone", "box": [172.0, 183.0, 220.0, 232.5], "score": 0.74 } ],
+  "processing_ms": 0.04
+}
+```
+
+`label` is `"phone"` or `"cigarette"`. `person_id` is `null` if the detection is not inside any person box.
+
+## fire-service (8006, innovation)
+
+### `POST /v1/fire/detect`
+
+**Request**: `image`, `image_id`. **Response 200**: `FireDetectResponse`
+
+```json
+{
+  "image_id": "3f2b9c0e8d7a4b1c9e6f5a4d3c2b1a00",
+  "hazards": [ { "label": "smoke", "box": [900.0, 40.0, 1100.0, 200.0], "score": 0.66, "level": "warning" } ],
+  "processing_ms": 0.03
+}
+```
+
+`level`: `danger` for fire, `warning` for smoke only.
+
+---
+
 ## Model reference
 
 | Model | Fields |
@@ -221,4 +293,9 @@ One entry per (person, vehicle) pair.
 | `Proximity` | `person_id: int`, `vehicle_id: int`, `distance_m: float`, `level: "safe" \| "warning" \| "danger"` |
 | `ZoneStatus` | `zone: str`, `type: "forbidden" \| "capacity"`, `count: int`, `max: int \| null`, `alert: bool` |
 | `ZoneConfig` | `name: str`, `type: "forbidden" \| "capacity"`, `polygon: Point[] (≥3)`, `max: int \| null` |
-| `AnalyzeResponse` | `image_id`, `persons`, `ppe`, `vehicles`, `proximity`, `zones`, `processing_ms` |
+| `Identity` | `person_id: int`, `name: str \| null`, `similarity: float [-1, 1]`, `matched: bool`, `view: "front" \| "left" \| "right" \| "up" \| "unknown"`, `face_box: Box \| null` |
+| `Behavior` | `person_id: int \| null`, `label: "phone" \| "cigarette"`, `box: Box`, `score: float` |
+| `Hazard` | `label: "fire" \| "smoke"`, `box: Box`, `score: float`, `level: "warning" \| "danger"` |
+| `AnalyzeResponse` | `image_id`, `persons`, `ppe`, `vehicles`, `proximity`, `zones`, `identities`, `behaviors`, `hazards`, `warnings: str[]`, `processing_ms` |
+
+Schema version: `0.2.0` (`SCHEMA_VERSION`, returned by `/health`).
