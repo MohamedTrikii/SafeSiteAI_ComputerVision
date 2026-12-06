@@ -22,7 +22,7 @@ Rules:
 
 | Module | Source | License (checked at source) | Status |
 |---|---|---|---|
-| PPE | Roboflow Universe *Construction Site Safety* (exact workspace / project / version used) | to fill from the project page, must be CC BY 4.0 / MIT / CC0 | ⏳ verify, then set `ROBOFLOW_LICENSE` in the notebook |
+| PPE | [Roboflow Universe *Construction Site Safety*](https://universe.roboflow.com/roboflow-universe-projects/construction-site-safety) (`roboflow-universe-projects/construction-site-safety`) | **CC BY 4.0** (project page, checked 2026-12-06) | ✅ allowed, credit required (citation in the PPE section) |
 | PPE, persons | [Open Images V7](https://storage.googleapis.com/openimages/web/factsfigures_v7.html): classes *Helmet*, *Person* | annotations CC BY 4.0 (Google), images listed CC BY 2.0 | ✅ allowed (credit; Google does not guarantee each image's license) |
 | Fire / smoke | [D-Fire](https://github.com/gaiasd/DFireDataset) | CC0 1.0 for the collection | ✅ allowed **without** its `PublicDataset` images (HPWREN, FESB, FireNet keep their own terms) |
 | Phone | Open Images V7: class *Mobile phone* | CC BY 4.0 / CC BY 2.0 | ✅ allowed |
@@ -68,7 +68,24 @@ Category 0 is reserved for the background (torchvision convention).
 > **TODO (P2): not filled yet.** Paste the table printed at the end of section 7 of `prepare_ppe_data.ipynb`
 > (also in `stats.json`) and write the Roboflow version and the Kaggle Dataset version used.
 
-Roboflow project / version: `?` · License: `?` · Kaggle Dataset version: `?`
+Roboflow project: `roboflow-universe-projects/construction-site-safety` · version: `?` · License: CC BY 4.0 · Kaggle Dataset version: `?`
+
+Citation (required by CC BY 4.0):
+
+```bibtex
+@misc{ construction-site-safety_dataset,
+  title = { Construction Site Safety Dataset },
+  type = { Open Source Dataset },
+  author = { Roboflow Universe Projects },
+  howpublished = { \url{ https://universe.roboflow.com/roboflow-universe-projects/construction-site-safety } },
+  url = { https://universe.roboflow.com/roboflow-universe-projects/construction-site-safety },
+  journal = { Roboflow Universe },
+  publisher = { Roboflow },
+  year = { 2026 },
+  month = { jan },
+  note = { visited on 2026-12-06 },
+}
+```
 
 | Split | Images | PPE | No-PPE | No-PPE share | Persons |
 |---|---:|---:|---:|---:|---:|
