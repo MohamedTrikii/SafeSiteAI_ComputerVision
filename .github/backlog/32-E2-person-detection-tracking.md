@@ -11,7 +11,7 @@ Owner splits this epic into task issues (use the Task template, label area:perso
 
 ### Scope
 - [ ] Baseline: COCO-pretrained detector, class person
-- [ ] Data: SH17 Person class, private Kaggle Dataset safesiteai-person-data
+- [ ] Data: Open Images V7 Person (+ site images from persons.json), license checked and recorded in docs/datasets.md (commercial use only: CC BY / CC0 / MIT); private Kaggle Dataset safesiteai-person-data (SH17 excluded: non-commercial)
 - [ ] Fine-tuning notebook in kaggle/person, metrics.json
 - [ ] Service: person-service with real detector, POST /v1/persons/detect unchanged
 - [ ] Tracking (track_id) for video

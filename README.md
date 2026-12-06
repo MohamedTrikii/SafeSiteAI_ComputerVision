@@ -44,7 +44,7 @@ Innovation tasks (fire, behaviour, face ID) and the orchestrator epic are unassi
 | `services/ppe-service/` | PPE / No-PPE detection, status per person |
 | `services/vehicle-service/` | vehicle detection + proximity |
 | `services/orchestrator/` | `/v1/analyze`, zone rules, `zones.json` |
-| `services/face-id-service/` | innovation: multi-view face recognition (FaceNet) |
+| `services/face-id-service/` | innovation: multi-view face recognition |
 | `services/behavior-service/` | innovation: phone / cigarette detection |
 | `services/fire-service/` | innovation: fire / smoke detection (D-Fire) |
 | `dashboard/` | Streamlit UI |

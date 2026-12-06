@@ -1,7 +1,7 @@
 """face-id-service (innovation, unassigned): multi-view face recognition of enrolled workers.
 
 STUB: returns a dummy identity per person. Planned pipeline (see README.md):
-face detection -> head pose (yaw/pitch/roll) -> view selection -> FaceNet (frozen) embedding
+face detection -> head pose (yaw/pitch/roll) -> view selection -> face embedding (commercially licensed weights)
 -> cosine similarity against the enrollment gallery -> threshold calibrated on FAR/FRR.
 """
 

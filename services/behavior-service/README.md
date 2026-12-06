@@ -26,6 +26,6 @@ PYTHONPATH=. uvicorn main:app --app-dir services/behavior-service --port 8005 --
 
 ## TODO
 
-- [ ] Roboflow dataset with phone + cigarette classes (see docs/datasets.md)
+- [ ] Data: Open Images `Mobile phone` + a commercial-friendly cigarette dataset (see docs/datasets.md)
 - [ ] Kaggle notebook `kaggle/behavior/`
 - [ ] Association detection -> person (box containment)

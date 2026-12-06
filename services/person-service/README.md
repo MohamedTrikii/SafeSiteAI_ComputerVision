@@ -27,6 +27,6 @@ PYTHONPATH=. uvicorn main:app --app-dir services/person-service --port 8001 --re
 ## TODO
 
 - [ ] Pretrained COCO detector baseline (class person), score threshold
-- [ ] Fine-tune on SH17 `Person` (Kaggle notebook `kaggle/person/`)
+- [ ] Fine-tune on Open Images `Person` + site images (Kaggle notebook `kaggle/person/`)
 - [ ] Tracking (`track_id`) for video streams
 - [ ] Evaluation: mAP@50, recall on small/far persons

@@ -26,6 +26,6 @@ PYTHONPATH=. uvicorn main:app --app-dir services/vehicle-service --port 8003 --r
 
 ## TODO
 
-- [ ] Train detector on Roboflow forklift + Construction-Hazard-Detection machinery/vehicle classes
+- [ ] Train detector on Roboflow forklift / machinery datasets with a commercial-friendly license (no AGPL model)
 - [ ] Pixel-to-meter calibration (`PIXELS_PER_METER`, homography later)
 - [ ] Distance thresholds from env vars

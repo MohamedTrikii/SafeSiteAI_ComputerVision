@@ -10,11 +10,11 @@ status: ready
 One prepared dataset, published once, used by every PPE training run.
 
 ### Acceptance criteria
-- [ ] CLASS_MAP: Hardhat, Safety Vest, SHWD hat -> PPE; NO-Hardhat, NO-Safety Vest, SHWD person -> No-PPE; Person -> persons.json; others dropped
+- [ ] CLASS_MAP: Hardhat, Safety Vest -> PPE; NO-Hardhat, NO-Safety Vest -> No-PPE; Person -> persons.json; others dropped
 - [ ] Empty, duplicate and unreadable images removed
 - [ ] Split 70/15/15 by image (existing split kept), no leakage
 - [ ] COCO files ppe_{train,val,test}.json, categories 1=PPE, 2=No-PPE (0 = background)
-- [ ] stats.json per split and class; warning if No-PPE < 20%
+- [ ] stats.json per split and class, with source licenses; warning if No-PPE < 20%
 - [ ] Published as private Kaggle Dataset safesiteai-ppe-data, shared with the team
 - [ ] docs/datasets.md updated with the final counts
 
