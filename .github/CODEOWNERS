@@ -1,20 +1,20 @@
 # Placeholders are replaced by scripts/setup_github.sh with the real GitHub usernames.
 # Last matching rule wins.
 
-*                               @MOHAMED_GH
+*                               @MohamedTrikii
 
-/services/ppe-service/          @MOHAMED_GH
-/kaggle/ppe/                    @MOHAMED_GH
-/services/vehicle-service/      @IBRAHIM_GH
-/kaggle/vehicle/                @IBRAHIM_GH
-/services/person-service/       @SKANDAR_GH
-/kaggle/person/                 @SKANDAR_GH
+/services/ppe-service/          @MohamedTrikii
+/kaggle/ppe/                    @MohamedTrikii
+/services/vehicle-service/      @Ibrahim5501
+/kaggle/vehicle/                @Ibrahim5501
+/services/person-service/       @skandarsouissi
+/kaggle/person/                 @skandarsouissi
 
 # Shared areas: any member can review.
-/services/orchestrator/         @MOHAMED_GH @IBRAHIM_GH @SKANDAR_GH
-/dashboard/                     @MOHAMED_GH @IBRAHIM_GH @SKANDAR_GH
-/docker-compose.yml             @MOHAMED_GH @IBRAHIM_GH @SKANDAR_GH
+/services/orchestrator/         @MohamedTrikii @Ibrahim5501 @skandarsouissi
+/dashboard/                     @MohamedTrikii @Ibrahim5501 @skandarsouissi
+/docker-compose.yml             @MohamedTrikii @Ibrahim5501 @skandarsouissi
 
 # Contract: all 3 members must be asked (see docs/git-workflow.md).
-/shared/                        @MOHAMED_GH @IBRAHIM_GH @SKANDAR_GH
-/docs/api-contracts.md          @MOHAMED_GH @IBRAHIM_GH @SKANDAR_GH
+/shared/                        @MohamedTrikii @Ibrahim5501 @skandarsouissi
+/docs/api-contracts.md          @MohamedTrikii @Ibrahim5501 @skandarsouissi
