@@ -71,36 +71,40 @@ Category 0 is reserved for the background (torchvision convention).
 
 ### Final counts (`safesiteai-ppe-data`, profile commercial)
 
-Built 2026-12-06 from 3 sources (8,390 images kept out of 8,752). Raw sources are private Kaggle Datasets:
+Built 2026-12-07 from 4 sources (14,432 images kept out of 26,703). Raw sources:
 [`mtrikii/safesiteai-ppe-raw`](https://www.kaggle.com/datasets/mtrikii/safesiteai-ppe-raw) (css v30),
-`mtrikii/safesiteai-hardhat-raw` (hhw v10), `mtrikii/safesiteai-ultralytics-ppe-raw` (ucppe).
-Version 1 of [`mtrikii/safesiteai-ppe-data`](https://www.kaggle.com/datasets/mtrikii/safesiteai-ppe-data) holds the table below
-(published 2026-12-06; the earlier css-only draft was dropped).
+`mtrikii/safesiteai-hardhat-raw` (hhw v10), `mtrikii/safesiteai-ultralytics-ppe-raw` (ucppe), all private, and the public
+[`quocdatlam/ppe-unified-v1fix-v11`](https://www.kaggle.com/datasets/quocdatlam/ppe-unified-v1fix-v11) (ppeu, folder `v1.1/`).
+Version 2 of [`mtrikii/safesiteai-ppe-data`](https://www.kaggle.com/datasets/mtrikii/safesiteai-ppe-data) holds the table below
+(published 2026-12-07). Version 1 (2026-12-06) had the first 3 sources only (8,390 images).
 
 | Split | Images | PPE | No-PPE | No-PPE share | Persons |
 |---|---:|---:|---:|---:|---:|
-| train | 5881 | 16820 | 6188 | 26.9% | 2902 |
-| val | 1603 | 4412 | 1682 | 27.6% | 599 |
-| test | 906 | 2634 | 1080 | 29.1% | 627 |
-| **total** | 8390 | 23866 | 8950 | 27.3% | 4128 |
+| train | 9998 | 25434 | 10166 | 28.6% | 2897 |
+| val | 2868 | 6964 | 2722 | 28.1% | 599 |
+| test | 1566 | 4417 | 1634 | 27.0% | 627 |
+| **total** | 14432 | 36815 | 14522 | 28.3% | 4123 |
 
 | Source | License | Images | PPE | No-PPE | Persons |
 |---|---|---:|---:|---:|---:|
 | Construction Site Safety v30 | CC BY 4.0 | 472 | 994 | 973 | 1093 |
-| Hard Hat Workers v10 | Public Domain | 6928 | 19480 | 6597 | 598 |
+| Hard Hat Workers v10 | Public Domain | 6883 | 19374 | 6593 | 593 |
 | Ultralytics Construction-PPE | CC BY 4.0 | 990 | 3392 | 1380 | 2437 |
+| PPE-Unified v1.1 | CC BY 4.0 | 6087 | 13055 | 5576 | 0 |
 
-Removed: 250 images without any PPE / No-PPE box, 112 duplicates (same bytes or perceptual hash, also across
-sources), 5 degenerate boxes. Splits: css and hhw keep their own train / valid / test; ucppe (train / val only) is
+Removed: 9,410 images without any PPE / No-PPE box (mostly PPE-Unified images with gloves, goggles, boots or masks
+only), 2,861 duplicates (same bytes or perceptual hash, also across sources), 5 degenerate boxes. Splits: css, hhw and
+ppeu keep their own train / valid / test (1 css image moved to fix group leakage); ucppe (train / val only) is
 re-split 70 / 15 / 15 by image group (seed 42). No group, md5 or perceptual hash appears in two splits.
 
 Notes:
-* Hard Hat Workers dominates (83 % of images) and has **helmets only, no vests**: vest / no-vest come from css and
-  ucppe. Watch per-source metrics (`images[].source` in the COCO files) during evaluation (P4).
-* `persons.json` is sparse for hhw (598 persons for 6928 images): the association rule (P5) must also work from
-  person-service detections.
+* Hard Hat Workers (48 % of images) has **helmets only, no vests**: vest / no-vest come from css, ucppe and ppeu.
+  Watch per-source metrics (`images[].source` in the COCO files) during evaluation (P4).
+* `persons.json` is sparse (hhw 593 persons for 6883 images, none in ppeu): the association rule (P5) must also work
+  from person-service detections.
 * Construction Site Safety contains some images from public collections (PASCAL VOC file names): its CC BY 4.0
-  license is declared by the Roboflow uploader; list it for the legal review before a sale.
+  license is declared by the Roboflow uploader; list it for the legal review before a sale. Same check for PPE-Unified,
+  a merge of 3 Roboflow Universe CC BY 4.0 exports.
 * css also has vehicle boxes (Excavator 166, dump truck 157, wheel loader 127...) and ucppe has 348 `forklift`
   boxes: usable for vehicle-service (E1), same licenses.
 * `ATTRIBUTIONS.md` in the Kaggle Dataset lists every source with its license and URL.
@@ -125,6 +129,8 @@ Citations:
 * Hard Hat Workers: Northeastern University - China, via Roboflow
   (https://universe.roboflow.com/joseph-nelson/hard-hat-workers), Public Domain.
 * Construction-PPE: Ultralytics (https://docs.ultralytics.com/datasets/detect/construction-ppe), CC BY 4.0.
+* PPE-Unified v1.1: quocdatlam on Kaggle (https://www.kaggle.com/datasets/quocdatlam/ppe-unified-v1fix-v11), merge of 3
+  Roboflow Universe exports, CC BY 4.0.
 
 ### Other datasets checked (2026-12-06, license read through the Kaggle API)
 
