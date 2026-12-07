@@ -4,8 +4,8 @@ Owner: Mohamed Triki. Two Kaggle notebooks:
 
 | Folder | Notebook | Kernel | Issues |
 |---|---|---|---|
-| `kaggle/ppe/` | [`prepare_ppe_data.ipynb`](prepare_ppe_data.ipynb) | `<kaggle-username>/safesiteai-ppe-data-prep` (CPU, internet on) | P1, P2 |
-| `kaggle/ppe/train/` | [`train_ppe.ipynb`](train/train_ppe.ipynb) | `<kaggle-username>/safesiteai-ppe-training` (GPU) | P3, P4 |
+| `kaggle/ppe/` | [`prepare_ppe_data.ipynb`](prepare_ppe_data.ipynb) | `mtrikii/safesiteai-ppe-data-prep` (CPU, internet on) | P1, P2 |
+| `kaggle/ppe/train/` | [`train_ppe.ipynb`](train/train_ppe.ipynb) | `mtrikii/safesiteai-ppe-training` (GPU) | P3, P4 |
 
 The data notebook merges 4 commercially usable sources into one 2-class dataset and you publish it as the private Kaggle Dataset
 **`safesiteai-ppe-data`**. Every training run reads it from `/kaggle/input` (see section 6).
@@ -37,9 +37,9 @@ for the Roboflow key, which fails on some accounts.
 
 | Source (`name`) | Kaggle Dataset | Format | License |
 |---|---|---|---|
-| Construction Site Safety v30 (`css`) | `<kaggle-username>/safesiteai-ppe-raw` | COCO | CC BY 4.0 |
-| Hard Hat Workers v10 (`hhw`) | `<kaggle-username>/safesiteai-hardhat-raw` | COCO | Public Domain |
-| Ultralytics Construction-PPE (`ucppe`) | `<kaggle-username>/safesiteai-ultralytics-ppe-raw` | YOLO | CC BY 4.0 |
+| Construction Site Safety v30 (`css`) | `mtrikii/safesiteai-ppe-raw` | COCO | CC BY 4.0 |
+| Hard Hat Workers v10 (`hhw`) | `mtrikii/safesiteai-hardhat-raw` | COCO | Public Domain |
+| Ultralytics Construction-PPE (`ucppe`) | `mtrikii/safesiteai-ultralytics-ppe-raw` | YOLO | CC BY 4.0 |
 | PPE-Unified v1.1 (`ppeu`), folder `v1.1/` | `quocdatlam/ppe-unified-v1fix-v11` (public, attached as is) | YOLO | CC BY 4.0 |
 
 To add or refresh a Roboflow source, on your machine (key in the git-ignored `.env` at the repo root,
@@ -104,7 +104,7 @@ Output, in `/kaggle/working/safesiteai-ppe-data/`:
 | `images/{train,val,test}/` | images, renamed `<source>_<id>.jpg`; `original_file` keeps the old name |
 | `stats.json` | images, PPE / No-PPE / persons per split and per source (`by_source`), No-PPE share, what was removed, config and **source licenses** |
 | `ATTRIBUTIONS.md` | every source with license, URL and images kept (credit required for CC BY) |
-| `dataset-metadata.json` | Kaggle Dataset metadata (`id` = `<user>/safesiteai-ppe-data`) |
+| `dataset-metadata.json` | Kaggle Dataset metadata (`id` = `mtrikii/safesiteai-ppe-data`) |
 
 A warning is printed (and stored in `stats.json`) if No-PPE is under 20 % of the instances.
 
@@ -118,7 +118,7 @@ kaggle.com > Datasets > New Dataset > *Notebook Output Files*), title `safesitea
 **B. CLI on your machine.** Download the output **outside the repo** and create the dataset:
 
 ```bash
-kaggle kernels output <kaggle-username>/safesiteai-ppe-data-prep -p ../ppe-out
+kaggle kernels output mtrikii/safesiteai-ppe-data-prep -p ../ppe-out
 kaggle datasets create -p ../ppe-out/safesiteai-ppe-data --dir-mode zip
 ```
 
@@ -129,19 +129,28 @@ default (do not pass `--public`). For a rebuild: `kaggle datasets version -p ../
 `PUBLISH_FROM_NOTEBOOK = True`, run again.
 
 Then share it: dataset page > **Settings** > **Sharing** > add Ibrahim and Skandar (Kaggle usernames), and put
-`"<kaggle-username>/safesiteai-ppe-data"` in `kaggle/ppe/train/kernel-metadata.json` (`dataset_sources`, already there).
+`"mtrikii/safesiteai-ppe-data"` in `kaggle/ppe/train/kernel-metadata.json` (`dataset_sources`, already there).
 
 ## 6. Training (P3)
 
 ```bash
 kaggle kernels push -p kaggle/ppe/train
-kaggle kernels output <kaggle-username>/safesiteai-ppe-training -p services/ppe-service/weights
+kaggle kernels output mtrikii/safesiteai-ppe-training -p services/ppe-service/weights
 ```
 
 `train_ppe.ipynb` reads the prepared COCO files of `safesiteai-ppe-data` (splits as published, no re-split),
 whether Kaggle mounts it at `/kaggle/input/safesiteai-ppe-data` or `/kaggle/input/datasets/<owner>/safesiteai-ppe-data`.
-GPU on (T4). Outputs: `ppe_fasterrcnn_best.pth` (best val mAP@50, with classes and config), `history.json`,
-`metrics.json`, `loss_curves.png`, `map_curves.png`, `samples/`. Note the Kaggle notebook version in the PR.
+GPU on (T4, push with `--accelerator NvidiaTeslaT4`), about 5 to 6 h. Outputs:
+
+* `ppe_fasterrcnn_best.pth`: best epoch on val (0.5 · mAP@50 + 0.5 · AP50 No-PPE), with classes, config, run info and
+  `score_threshold`, the highest threshold keeping val No-PPE recall ≥ 0.90 (chosen on val, never on test).
+* `metrics.json`: test metrics at that threshold, val threshold curve, run config, inference times.
+* `history.json` and `last.pth` (full training state), written after every epoch.
+* `predictions.pt`: raw val / test predictions, for the P4 error analysis without a GPU.
+* `loss_curves.png`, `map_curves.png`, `samples/`.
+
+Note the Kaggle notebook version and the dataset version (`DATASET_VERSION`) in the PR. Do not open the notebook's
+`/edit` page during a run: it starts an interactive GPU session that takes the GPU.
 
 ## Never committed
 

@@ -1,5 +1,5 @@
 {
-  "id": "<kaggle-username>/safesiteai-ppe-training",
+  "id": "mtrikii/safesiteai-ppe-training",
   "title": "safesiteai-ppe-training",
   "code_file": "train_ppe.ipynb",
   "language": "python",
@@ -7,7 +7,7 @@
   "is_private": true,
   "enable_gpu": true,
   "enable_internet": true,
-  "dataset_sources": ["<kaggle-username>/safesiteai-ppe-data"],
+  "dataset_sources": ["mtrikii/safesiteai-ppe-data"],
   "competition_sources": [],
   "kernel_sources": []
 }
