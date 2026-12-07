@@ -8,7 +8,7 @@ Owner: Mohamed Triki. Two Kaggle notebooks:
 | `kaggle/ppe/train/` | [`train_ppe.ipynb`](train/train_ppe.ipynb) | `<kaggle-username>/safesiteai-ppe-training` (GPU) | P3, P4 |
 
 The data notebook merges 4 commercially usable sources into one 2-class dataset and you publish it as the private Kaggle Dataset
-**`safesiteai-ppe-data`**. Every training run reads it from `/kaggle/input/safesiteai-ppe-data`.
+**`safesiteai-ppe-data`**. Every training run reads it from `/kaggle/input` (see section 6).
 
 All commands run from the **repo root** (`safesiteai/`).
 
@@ -138,7 +138,10 @@ kaggle kernels push -p kaggle/ppe/train
 kaggle kernels output <kaggle-username>/safesiteai-ppe-training -p services/ppe-service/weights
 ```
 
-`train_ppe.ipynb` still loads Roboflow itself; P3 switches it to `/kaggle/input/safesiteai-ppe-data`.
+`train_ppe.ipynb` reads the prepared COCO files of `safesiteai-ppe-data` (splits as published, no re-split),
+whether Kaggle mounts it at `/kaggle/input/safesiteai-ppe-data` or `/kaggle/input/datasets/<owner>/safesiteai-ppe-data`.
+GPU on (T4). Outputs: `ppe_fasterrcnn_best.pth` (best val mAP@50, with classes and config), `history.json`,
+`metrics.json`, `loss_curves.png`, `map_curves.png`, `samples/`. Note the Kaggle notebook version in the PR.
 
 ## Never committed
 
