@@ -82,7 +82,31 @@ sequenceDiagram
 service en cause), affiché tel quel dans le dashboard. Un service d'innovation en panne ou désactivé (URL vide)
 n'arrête rien : il ajoute seulement une ligne dans `warnings`.
 
-## 1.4 Entraînement et données
+## 1.4 Images, vidéos et caméras en direct
+
+Le système accepte trois sources, sans aucune route d'API en plus : le dashboard découpe la vidéo ou le flux en
+images et appelle `POST /v1/analyze` sur chacune. Tout module qui marche sur une image marche donc aussi sur la vidéo.
+
+| Source | Entrée | Traitement |
+|---|---|---|
+| Image | fichier, photo prise avec la webcam du navigateur | une analyse |
+| Fichier vidéo | mp4, avi, mov, mkv | une image toutes les N secondes de vidéo, journal des événements, export CSV |
+| Caméra en direct | flux RTSP ou HTTP d'une caméra IP, webcam (index `0`) | analyse en continu, bouton Start / Stop |
+
+Choix techniques :
+
+* **Toujours l'image la plus récente.** Un thread lit le flux en continu et ne garde que la dernière image. Pendant
+  qu'une image est analysée (environ 2,5 s sur CPU), les suivantes sont jetées au lieu de s'accumuler dans le tampon de
+  la caméra : l'alerte porte sur ce qui se passe maintenant, pas sur ce qui se passait il y a une minute.
+* **Reconnexion automatique** quand le flux est coupé (réseau, redémarrage de la caméra).
+* **Événements plutôt qu'images** : une alerte est enregistrée quand elle apparaît, pas à chaque image où elle reste
+  visible.
+* **Images jamais redimensionnées** avant l'envoi : les polygones des zones sont exprimés en pixels de la caméra.
+
+Limite : sur CPU, le direct tourne à environ une image toutes les 3 secondes, ce qui suffit pour contrôler les EPI et
+les zones mais pas pour suivre un engin rapide. Un GPU ramène l'analyse PPE à 0,16 s par image.
+
+## 1.5 Entraînement et données
 
 Les modèles sont entraînés dans des **notebooks Kaggle** (GPU T4 gratuit) ; le code est versionné sur GitHub dans
 `kaggle/<module>/`. Les données préparées sont publiées comme **Kaggle Datasets privés** partagés avec l'équipe, et les
@@ -91,7 +115,7 @@ poids sont récupérés avec `kaggle kernels output`. Ni les données, ni les po
 Seules des sources de données **utilisables commercialement** sont retenues (politique dans
 [`docs/datasets.md`](../datasets.md)).
 
-## 1.5 Déploiement
+## 1.6 Déploiement
 
 Tout le système démarre avec une seule commande :
 
@@ -109,7 +133,7 @@ Test de bout en bout (2026-12-08, PC portable, CPU, poids PPE réels, autres ser
 `healthy`, `curl -F image=@site.jpg localhost:8000/v1/analyze` renvoie une `AnalyzeResponse` valide en **2,7 s**,
 dont environ 2,5 s d'inférence PPE.
 
-## 1.6 Organisation
+## 1.7 Organisation
 
 * Méthode : **CRISP-DM** pour chaque modèle (compréhension métier, données, préparation, modélisation, évaluation,
   déploiement), **3 sprints** pour le projet (Setup & données, Modèles & services, Innovations & intégration).

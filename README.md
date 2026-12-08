@@ -100,6 +100,24 @@ Zones are configured in `services/orchestrator/zones.json` (pixels). Rebuild the
 or pass a `zones` form field to `/v1/analyze` for a one-off override.
 To disable an innovation service, set its `*_SERVICE_URL` to `""` in `docker-compose.yml`.
 
+### Images, videos and live cameras
+
+The dashboard has three sources. All of them call `POST /v1/analyze` one frame at a time.
+
+| Source | Input | How |
+|---|---|---|
+| **Image** | upload, browser webcam photo, blank test frame | one analysis |
+| **Video file** | mp4, avi, mov, mkv | one frame every N seconds of video, alerts per frame, event log, CSV export |
+| **Live camera** | `rtsp://user:pass@ip:554/stream`, `http://ip:8080/video`, or a webcam index (`0`) | always the newest frame, reconnects when the stream is cut, Start / Stop |
+
+* **Speed**: about 2.5 s per frame on a laptop CPU, so live analysis runs at about 1 frame every 3 s. That is enough
+  to check PPE and zones; for smooth video, run ppe-service on a GPU (0.16 s per frame).
+* **Laptop webcam**: Docker cannot reach it on Windows or macOS. Use the browser webcam photo, a phone camera app that
+  streams over HTTP or RTSP, or run the dashboard on the host:
+  `pip install -r dashboard/requirements.txt` then `ORCHESTRATOR_URL=http://localhost:8000 streamlit run dashboard/app.py`.
+* An alert goes into the event log when it **appears**, not on every frame. Following one person across frames needs
+  `track_id` from person-service (persons epic).
+
 ### Run one service without Docker
 
 Services import `shared.schemas`, so run them with the repo root on `PYTHONPATH`:

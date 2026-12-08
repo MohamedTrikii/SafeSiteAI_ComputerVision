@@ -1,166 +1,221 @@
-"""SafeSiteAI dashboard: upload an image, call the orchestrator, show the result."""
+"""SafeSiteAI dashboard: analyse an image, a video file or a live camera through the orchestrator.
 
+Every mode calls the same route, POST /v1/analyze, one frame at a time: video and live need no API change.
+"""
+
+import csv
 import io
 import os
+import tempfile
+import time
+from datetime import datetime
 
-import requests
 import streamlit as st
-from PIL import Image, ImageDraw
+from PIL import Image
+
+from client import AnalyzeError, Orchestrator
+from render import EventLog, alerts_of, counters, draw
+from stream import LiveSource, VideoFile, parse_source
 
 ORCHESTRATOR_URL = os.getenv("ORCHESTRATOR_URL", "http://localhost:8000").rstrip("/")
-
-COLORS = {
-    "person": (59, 130, 246),
-    "PPE": (34, 197, 94),
-    "No-PPE": (239, 68, 68),
-    "vehicle": (234, 179, 8),
-    "forbidden": (239, 68, 68),
-    "capacity": (168, 85, 247),
-    "hazard": (249, 115, 22),
-    "behavior": (236, 72, 153),
-}
-
-# Person box colour from the PPE status (no status: COLORS["person"]).
-PERSON_COLORS = {
-    "compliant": (34, 197, 94),
-    "non_compliant": (239, 68, 68),
-    "to_verify": (234, 179, 8),
-}
-
-
-def alerts_of(res: dict) -> list[dict]:
-    """One row per alert, most severe first."""
-    rows = []
-    for x in res["ppe"]:
-        if x["status"] == "non_compliant":
-            rows.append({"level": "danger", "type": "PPE", "message": f"person {x['person_id']}: helmet or vest missing"})
-        elif x["status"] == "to_verify":
-            rows.append({"level": "warning", "type": "PPE", "message": f"person {x['person_id']}: PPE to verify"})
-    for x in res["proximity"]:
-        if x["level"] != "safe":
-            rows.append({"level": x["level"], "type": "Vehicle",
-                         "message": f"person {x['person_id']} at {x['distance_m']} m from vehicle {x['vehicle_id']}"})
-    for z in res["zones"]:
-        if z["alert"]:
-            msg = (f"{z['count']} person(s) in forbidden zone" if z["type"] == "forbidden"
-                   else f"{z['count']} person(s), limit {z['max']}")
-            rows.append({"level": "danger" if z["type"] == "forbidden" else "warning", "type": "Zone",
-                         "message": f"{z['zone']}: {msg}"})
-    for h in res.get("hazards", []):
-        rows.append({"level": h["level"], "type": "Hazard", "message": f"{h['label']} ({h['score']:.2f})"})
-    for b in res.get("behaviors", []):
-        who = f"person {b['person_id']}" if b.get("person_id") is not None else "unassigned"
-        rows.append({"level": "warning", "type": "Behaviour", "message": f"{who}: {b['label']}"})
-    rank = {"danger": 0, "warning": 1}
-    return sorted(rows, key=lambda r: rank.get(r["level"], 2))
-
+MAX_EVENTS_SHOWN = 200
 
 st.set_page_config(page_title="SafeSiteAI", layout="wide")
 st.title("SafeSiteAI: site safety analysis")
 st.caption(f"Orchestrator: {ORCHESTRATOR_URL}")
 
-uploaded = st.file_uploader("Image", type=["jpg", "jpeg", "png"])
-use_sample = st.checkbox("No image? Use a blank 1280x720 test frame", value=uploaded is None)
+orch = Orchestrator(ORCHESTRATOR_URL)
 
-if uploaded is not None and not use_sample:
-    img = Image.open(uploaded).convert("RGB")
-    filename = uploaded.name
-else:
-    img = Image.new("RGB", (1280, 720), (40, 44, 52))
-    filename = "sample.png"
 
-if st.button("Analyze", type="primary"):
-    buf = io.BytesIO()
-    img.save(buf, format="PNG")
-    try:
-        with st.spinner("Analyzing..."):
-            r = requests.post(
-                f"{ORCHESTRATOR_URL}/v1/analyze",
-                files={"image": (filename, buf.getvalue(), "image/png")},
-                timeout=60,
-            )
-    except requests.ConnectionError:
-        st.error(f"Cannot reach the orchestrator at {ORCHESTRATOR_URL}. Is `docker compose up` running?")
-        st.stop()
-    except requests.Timeout:
-        st.error("The orchestrator did not answer within 60 s. A service may be overloaded.")
-        st.stop()
-    if not r.ok:
-        try:
-            detail = r.json().get("detail", r.text)
-        except ValueError:
-            detail = r.text
-        st.error(f"Analysis failed (HTTP {r.status_code}): {detail}")
-        st.stop()
-    res = r.json()
-    try:
-        zones_cfg = requests.get(f"{ORCHESTRATOR_URL}/v1/zones", timeout=10).json()
-    except (requests.RequestException, ValueError):
-        zones_cfg = []
+def stop_live() -> None:
+    src = st.session_state.pop("live_source", None)
+    if src is not None:
+        src.stop()
+    st.session_state["live_running"] = False
+
+
+def load_zones() -> list[dict]:
+    zones = orch.zones()
+    if zones is None:
         st.warning("Zone polygons could not be loaded: zones are not drawn.")
+        return []
+    return zones
 
-    status_by_person = {x["person_id"]: x["status"] for x in res["ppe"]}
-    canvas = img.copy()
-    draw = ImageDraw.Draw(canvas)
-    for z in zones_cfg:
-        draw.polygon([tuple(p) for p in z["polygon"]], outline=COLORS[z["type"]], width=3)
-    for p in res["persons"]:
-        color = PERSON_COLORS.get(status_by_person.get(p["id"]), COLORS["person"])
-        draw.rectangle(p["box"], outline=color, width=3)
-        draw.text((p["box"][0] + 3, p["box"][1] + 3), f"person {p['id']}", fill=color)
-    for r_ in res["ppe"]:
-        for d in r_["detections"]:
-            draw.rectangle(d["box"], outline=COLORS[d["label"]], width=2)
-    for v in res["vehicles"]:
-        draw.rectangle(v["box"], outline=COLORS["vehicle"], width=3)
-        draw.text((v["box"][0] + 3, v["box"][1] + 3), v["label"], fill=COLORS["vehicle"])
 
-    for h in res.get("hazards", []):
-        draw.rectangle(h["box"], outline=COLORS["hazard"], width=3)
-        draw.text((h["box"][0] + 3, h["box"][1] + 3), h["label"], fill=COLORS["hazard"])
-    for b in res.get("behaviors", []):
-        draw.rectangle(b["box"], outline=COLORS["behavior"], width=2)
-        draw.text((b["box"][0] + 3, b["box"][1] + 3), b["label"], fill=COLORS["behavior"])
-
-    for w in res.get("warnings", []):
-        st.warning(w)
-
+def layout() -> dict:
+    """Placeholders updated frame after frame."""
     left, right = st.columns([3, 2])
-    left.image(canvas, width="stretch")
+    return {
+        "image": left.empty(),
+        "status": left.empty(),
+        "metrics": right.empty(),
+        "alerts": right.empty(),
+        "events": right.empty(),
+    }
 
-    n_noppe = sum(1 for x in res["ppe"] if x["status"] == "non_compliant")
-    n_danger = sum(1 for x in res["proximity"] if x["level"] == "danger")
-    n_zone = sum(1 for x in res["zones"] if x["alert"])
-    c1, c2, c3, c4 = right.columns(4)
-    c1.metric("Persons", len(res["persons"]))
-    c2.metric("No PPE", n_noppe)
-    c3.metric("Danger", n_danger)
-    c4.metric("Zone alerts", n_zone)
-    right.caption(f"Processed in {res['processing_ms']} ms · image_id {res['image_id']}")
 
-    right.subheader("Alerts")
+def show(slots: dict, img: Image.Image, res: dict, zones_cfg: list[dict], status: str) -> list[dict]:
+    slots["image"].image(draw(img, res, zones_cfg), width="stretch")
+    slots["status"].caption(status)
+    with slots["metrics"].container():
+        for col, (label, value) in zip(st.columns(4), counters(res).items()):
+            col.metric(label, value)
+        for w in res.get("warnings", []):
+            st.warning(w)
     alerts = alerts_of(res)
-    if alerts:
-        right.dataframe(alerts, hide_index=True)
+    with slots["alerts"].container():
+        st.subheader("Alerts on this frame")
+        if alerts:
+            st.dataframe(alerts, hide_index=True)
+        else:
+            st.success("No alert")
+    return alerts
+
+
+def show_events(slots: dict, log: EventLog) -> None:
+    with slots["events"].container():
+        st.subheader("Events")
+        st.caption("An alert is logged when it appears, not on every frame.")
+        st.dataframe(log.events[::-1][:MAX_EVENTS_SHOWN], hide_index=True)
+
+
+mode = st.radio("Source", ["Image", "Video file", "Live camera"], horizontal=True)
+if mode != "Live camera" and st.session_state.get("live_running"):
+    stop_live()
+
+# ---------------------------------------------------------------- Image
+if mode == "Image":
+    how = st.radio("Image from", ["Upload", "Webcam photo", "Blank test frame"], horizontal=True)
+    img, filename = None, "image.jpg"
+    if how == "Upload":
+        uploaded = st.file_uploader("Image", type=["jpg", "jpeg", "png"])
+        if uploaded is not None:
+            img, filename = Image.open(uploaded).convert("RGB"), uploaded.name
+    elif how == "Webcam photo":
+        shot = st.camera_input("Take a photo")
+        if shot is not None:
+            img = Image.open(shot).convert("RGB")
     else:
-        right.success("No alert")
+        img, filename = Image.new("RGB", (1280, 720), (40, 44, 52)), "sample.jpg"
 
-    right.subheader("PPE")
-    right.dataframe(
-        [{"person": x["person_id"], "status": x["status"], "detections": len(x["detections"])}
-         for x in res["ppe"]],
-        hide_index=True,
-    )
-    right.subheader("Proximity")
-    right.dataframe(res["proximity"], hide_index=True)
-    right.subheader("Zones")
-    right.dataframe(res["zones"], hide_index=True)
+    if img is not None and st.button("Analyze", type="primary"):
+        try:
+            with st.spinner("Analyzing..."):
+                res = orch.analyze(img, filename)
+        except AnalyzeError as e:
+            st.error(str(e))
+            st.stop()
+        slots = layout()
+        show(slots, img, res, load_zones(), f"Processed in {res['processing_ms']} ms · image_id {res['image_id']}")
+        with st.expander("Raw JSON"):
+            st.json(res)
 
-    right.subheader("Innovations")
-    right.caption("Fire / smoke, phone / cigarette, face identification")
-    right.dataframe(res.get("hazards", []), hide_index=True)
-    right.dataframe(res.get("behaviors", []), hide_index=True)
-    right.dataframe(res.get("identities", []), hide_index=True)
+# ---------------------------------------------------------------- Video file
+elif mode == "Video file":
+    uploaded = st.file_uploader("Video", type=["mp4", "avi", "mov", "mkv"])
+    every_s = st.slider("Analyze one frame every ... seconds of video", 0.2, 10.0, 1.0, 0.2,
+                        help="On CPU one frame takes about 3 s: a 1-minute video at 1 frame / s takes about 3 minutes.")
+    if uploaded is not None and st.button("Analyze the video", type="primary"):
+        with tempfile.NamedTemporaryFile(suffix=os.path.splitext(uploaded.name)[1], delete=False) as f:
+            f.write(uploaded.getbuffer())
+            path = f.name
+        try:
+            video = VideoFile(path, every_s)
+        except ValueError as e:
+            st.error(str(e))
+            st.stop()
+        st.caption(f"{video.duration_s:.1f} s at {video.fps:.1f} fps: {video.n_samples} frames to analyze")
+        zones_cfg = load_zones()
+        progress = st.progress(0.0)
+        slots = layout()
+        log, timeline = EventLog(), []
+        try:
+            for i, (t, frame) in enumerate(video.frames()):
+                try:
+                    res = orch.analyze(frame, f"{uploaded.name}@{t:.1f}s.jpg")
+                except AnalyzeError as e:
+                    st.error(f"t = {t:.1f} s: {e}")
+                    break
+                stamp = f"{int(t // 60):02d}:{t % 60:04.1f}"
+                alerts = show(slots, frame, res, zones_cfg,
+                              f"Video time {stamp} · frame {i + 1} / {video.n_samples} · {res['processing_ms']:.0f} ms")
+                log.update(stamp, alerts)
+                timeline.append({"time": stamp, **counters(res), "alerts": len(alerts)})
+                show_events(slots, log)
+                if video.n_samples:
+                    progress.progress(min(1.0, (i + 1) / video.n_samples))
+        finally:
+            os.unlink(path)
+        progress.progress(1.0)
+        st.subheader("Summary")
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Frames analyzed", len(timeline))
+        c2.metric("Frames with an alert", sum(1 for x in timeline if x["alerts"]))
+        c3.metric("Events", len(log.events))
+        st.dataframe(timeline, hide_index=True)
+        if log.events:
+            out = io.StringIO()
+            writer = csv.DictWriter(out, fieldnames=["time", "level", "type", "message"])
+            writer.writeheader()
+            writer.writerows(log.events)
+            st.download_button("Download the events (CSV)", out.getvalue(), file_name=f"{uploaded.name}-events.csv")
 
-    with st.expander("Raw JSON"):
-        st.json(res)
+# ---------------------------------------------------------------- Live camera
+else:
+    source_text = st.text_input(
+        "Camera", value=st.session_state.get("live_source_text", "0"),
+        help="RTSP or HTTP stream (rtsp://user:pass@ip:554/stream, http://ip:8080/video) or a webcam index (0). "
+             "A local webcam is only reachable when the dashboard runs on the host, not in Docker.")
+    min_interval_s = st.slider("Analyze at most one frame every ... seconds", 0.0, 10.0, 1.0, 0.5,
+                               help="The analysis always takes the newest frame; old frames are dropped.")
+    running = st.session_state.get("live_running", False)
+    start, stop = st.columns(2)
+    if not running and start.button("Start", type="primary"):
+        try:
+            st.session_state["live_source"] = LiveSource(parse_source(source_text))
+        except ValueError as e:
+            st.error(f"{e}. Check the URL, the network, or that no other app uses the webcam.")
+            st.stop()
+        st.session_state["live_source_text"] = source_text
+        st.session_state["live_running"] = True
+        st.session_state["live_log"] = EventLog()
+        st.rerun()
+    if running and stop.button("Stop"):
+        stop_live()
+        st.rerun()
+
+    log: EventLog | None = st.session_state.get("live_log")
+    if running:
+        src: LiveSource = st.session_state["live_source"]
+        zones_cfg = load_zones()
+        slots = layout()
+        if log.events:
+            show_events(slots, log)
+        last_frame_t, last_analysis = 0.0, 0.0
+        while st.session_state.get("live_running"):
+            wait = min_interval_s - (time.time() - last_analysis)
+            if wait > 0:
+                time.sleep(wait)
+            got = src.latest(newer_than=last_frame_t)
+            if got is None:
+                if src.error:
+                    slots["status"].warning(src.error)
+                time.sleep(0.1)
+                continue
+            last_frame_t, frame = got
+            last_analysis = time.time()
+            try:
+                res = orch.analyze(frame, "live.jpg")
+            except AnalyzeError as e:
+                slots["status"].error(f"{e} Retrying...")
+                time.sleep(2)
+                continue
+            lag_s = time.time() - last_frame_t
+            now = datetime.now().strftime("%H:%M:%S")
+            alerts = show(slots, frame, res, zones_cfg,
+                          f"Live {now} · analysis {res['processing_ms']:.0f} ms · frame age {lag_s:.1f} s")
+            log.update(now, alerts)
+            show_events(slots, log)
+    elif log is not None and log.events:
+        st.subheader("Events of the last session")
+        st.dataframe(log.events[::-1], hide_index=True)
