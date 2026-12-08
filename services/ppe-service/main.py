@@ -13,6 +13,7 @@ PPE_WEIGHTS                ``weights/ppe_fasterrcnn_best.pth``     checkpoint (`
 PPE_SCORE_THRESHOLD        checkpoint ``score_threshold`` (0.30)   min score of a PPE box
 NO_PPE_SCORE_THRESHOLD     checkpoint ``score_threshold`` (0.30)   min score of a No-PPE box
 PPE_ASSOC_MIN_IOA          0.5                                     min share of a box inside a person box
+PPE_REQUIRED               ``helmet,vest``                         items a person must wear (model v2 only)
 PPE_DEVICE                 ``auto``                                ``auto``, ``cpu`` or ``cuda``
 PPE_NUM_THREADS            torch default                           CPU threads
 PPE_MIN_SIZE / MAX_SIZE    checkpoint config (640 / 1024)          model resize; lower = faster, misses small heads
@@ -31,7 +32,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from pydantic import TypeAdapter, ValidationError
 
-from association import AssociationConfig, associate
+from association import ITEMS, AssociationConfig, associate
 from detector import InvalidImage, PPEDetector
 from shared.schemas import HealthResponse, Person, PPEDetection, PPEDetectResponse, PPEResult
 
@@ -51,15 +52,26 @@ def _threshold(name: str, default: float) -> float:
     return float(v) if v else default
 
 
+def _required_items() -> tuple[str, ...]:
+    raw = os.getenv("PPE_REQUIRED", "helmet,vest")
+    items = tuple(i.strip().lower() for i in raw.split(",") if i.strip())
+    unknown = [i for i in items if i not in ITEMS]
+    if unknown or not items:
+        raise ValueError(f"PPE_REQUIRED={raw!r}: use a comma-separated subset of {', '.join(ITEMS)}")
+    return items
+
+
 def load_state() -> dict:
     detector = PPEDetector(os.getenv("PPE_WEIGHTS", str(DEFAULT_WEIGHTS)))
     cfg = AssociationConfig(
         ppe_threshold=_threshold("PPE_SCORE_THRESHOLD", detector.score_threshold),
         no_ppe_threshold=_threshold("NO_PPE_SCORE_THRESHOLD", detector.score_threshold),
         min_ioa=_threshold("PPE_ASSOC_MIN_IOA", 0.5),
+        required=_required_items(),
     )
-    log.info("association: PPE >= %.2f, No-PPE >= %.2f, IoA >= %.2f, model loaded: %s",
-             cfg.ppe_threshold, cfg.no_ppe_threshold, cfg.min_ioa, detector.loaded)
+    log.info("association: PPE >= %.2f, No-PPE >= %.2f, IoA >= %.2f, required %s (%s), model loaded: %s",
+             cfg.ppe_threshold, cfg.no_ppe_threshold, cfg.min_ioa, ",".join(cfg.required),
+             "applied" if detector.has_items else "ignored by a 2-class model", detector.loaded)
     return {"detector": detector, "assoc": cfg}
 
 

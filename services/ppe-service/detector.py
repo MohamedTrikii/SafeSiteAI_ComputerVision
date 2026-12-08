@@ -1,4 +1,7 @@
-"""PPE / No-PPE detector: the Faster R-CNN trained in kaggle/ppe/train/train_ppe.ipynb.
+"""PPE detector: the Faster R-CNN trained in kaggle/ppe/train/train_ppe.ipynb.
+
+Two checkpoint formats are accepted: model v1 (PPE, No-PPE) and model v2 (helmet, vest, no_helmet, no_vest). Both
+come out as ``PPE`` / ``No-PPE`` detections (API contract); v2 also sets ``item`` (helmet or vest).
 
 The checkpoint ``ppe_fasterrcnn_best.pth`` holds the weights, the class names, the model config (min / max size)
 and ``score_threshold``, the operating threshold chosen on val (docs/ppe-model.md). It is loaded once at startup.
@@ -17,7 +20,17 @@ from association import Detection
 
 log = logging.getLogger("ppe-service")
 
-EXPECTED_CLASSES = ["__background__", "PPE", "No-PPE"]
+# class name -> (API label, item)
+CLASS_SCHEMES = {
+    "v1": ["__background__", "PPE", "No-PPE"],
+    "v2": ["__background__", "helmet", "vest", "no_helmet", "no_vest"],
+}
+CLASS_TO_LABEL = {
+    "PPE": ("PPE", None), "No-PPE": ("No-PPE", None),
+    "helmet": ("PPE", "helmet"), "vest": ("PPE", "vest"),
+    "no_helmet": ("No-PPE", "helmet"), "no_vest": ("No-PPE", "vest"),
+}
+EXPECTED_CLASSES = CLASS_SCHEMES["v1"]   # kept for callers of the v1 name
 
 
 def _env_float(name: str) -> float | None:
@@ -39,6 +52,7 @@ class DetectorInfo:
     min_size: int | None = None
     max_size: int | None = None
     epoch: int | None = None
+    classes: tuple[str, ...] | None = None
     error: str | None = None
 
 
@@ -54,11 +68,12 @@ class PPEDetector:
         self.model = None
         self.device = None
         self.score_threshold = 0.30
+        self.classes: list[str] = CLASS_SCHEMES["v1"]
         self.info = DetectorInfo(weights=str(self.weights), loaded=False)
         if not self.weights.is_file():
             self.info = DetectorInfo(weights=str(self.weights), loaded=False, error="weights file not found")
             log.warning("DEGRADED MODE: %s not found, every person will be 'to_verify'. "
-                        "Download the weights: kaggle kernels output mtrikii/safesiteai-ppe-training "
+                        "Download the weights: kaggle kernels output mtrikii/safesiteai-ppe4-training "
                         "-p services/ppe-service/weights", self.weights)
             return
         try:
@@ -87,8 +102,9 @@ class PPEDetector:
         with torch.serialization.safe_globals([TorchVersion]):
             ckpt = torch.load(self.weights, map_location="cpu", weights_only=True)
         classes = ckpt.get("classes")
-        if classes != EXPECTED_CLASSES:
+        if classes not in CLASS_SCHEMES.values():
             raise ValueError(f"unexpected classes in checkpoint: {classes}")
+        self.classes = list(classes)
         cfg = ckpt.get("config", {})
         min_size = _env_int("PPE_MIN_SIZE") or int(cfg.get("min_size", 640))
         max_size = _env_int("PPE_MAX_SIZE") or int(cfg.get("max_size", 1024))
@@ -101,9 +117,15 @@ class PPEDetector:
         self.score_threshold = float(ckpt.get("score_threshold", 0.30))
         self.info = DetectorInfo(weights=str(self.weights), loaded=True, device=str(self.device),
                                  score_threshold=self.score_threshold, min_size=min_size, max_size=max_size,
-                                 epoch=ckpt.get("epoch"))
-        log.info("model loaded: %s (epoch %s) on %s, min_size %s, max_size %s, checkpoint threshold %.2f",
-                 self.weights, ckpt.get("epoch"), self.device, min_size, max_size, self.score_threshold)
+                                 epoch=ckpt.get("epoch"), classes=tuple(self.classes[1:]))
+        log.info("model loaded: %s (epoch %s, classes %s) on %s, min_size %s, max_size %s, checkpoint threshold %.2f",
+                 self.weights, ckpt.get("epoch"), self.classes[1:], self.device, min_size, max_size,
+                 self.score_threshold)
+
+    @property
+    def has_items(self) -> bool:
+        """True for model v2: detections say whether they are about a helmet or a vest."""
+        return self.classes == CLASS_SCHEMES["v2"]
 
     def detect(self, image_bytes: bytes, min_score: float = 0.05,
                run_model: bool = True) -> tuple[list[Detection], tuple[int, int]]:
@@ -131,7 +153,8 @@ class PPEDetector:
         dets = []
         for box, label, score in zip(out["boxes"].cpu().tolist(), out["labels"].cpu().tolist(),
                                      out["scores"].cpu().tolist()):
-            if score >= min_score and label in (1, 2):
-                dets.append(Detection(label=EXPECTED_CLASSES[label], box=tuple(round(v, 2) for v in box),
-                                      score=round(float(score), 4)))
+            if score >= min_score and 0 < label < len(self.classes):
+                api_label, item = CLASS_TO_LABEL[self.classes[label]]
+                dets.append(Detection(label=api_label, box=tuple(round(v, 2) for v in box),
+                                      score=round(float(score), 4), item=item))
         return dets, size
