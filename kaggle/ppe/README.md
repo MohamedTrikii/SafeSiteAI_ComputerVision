@@ -147,7 +147,7 @@ Then share it: dataset page > **Settings** > **Sharing** > add Ibrahim and Skand
 The prep kernel must have run with `CLASS_SCHEME = "4class"` first (its output is mounted by the training kernel).
 
 ```bash
-py -m kaggle kernels push -p kaggle/ppe/train            # about 7 h on a T4
+py -m kaggle kernels push -p kaggle/ppe/train --accelerator NvidiaTeslaT4   # T4: fast mixed precision, about 7 h
 py -m kaggle kernels status mtrikii/safesiteai-ppe4-training
 py -m kaggle kernels output mtrikii/safesiteai-ppe4-training -p ../kaggle-out/train-v4
 ```
