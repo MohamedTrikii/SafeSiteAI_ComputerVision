@@ -6,6 +6,7 @@ data/
 datasets/
 runs/
 weights/
+weights_other/
 gallery/
 safesiteai-ppe-data/
 *-data/images/
@@ -21,6 +22,7 @@ venv/
 # Secrets
 .env
 kaggle.json
+.kaggle/
 
 # Editors / OS
 .vscode/
