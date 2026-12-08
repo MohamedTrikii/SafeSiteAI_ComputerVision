@@ -1,0 +1,100 @@
+"""PPE-to-person association and compliance status. Pure Python: no torch, testable without weights.
+
+Rule
+----
+1. Detections under their class threshold are ignored.
+2. Each remaining detection goes to the person box that covers the largest share of it
+   (IoA = intersection / detection area), if that share is at least ``min_ioa``.
+   Ties: the person whose box contains the detection centre, then the smaller person box (the closer person when
+   two overlap). A detection that matches no person is dropped (counted in ``unassigned``).
+3. Status per person (a missed No-PPE is worse than a false alarm, so No-PPE wins):
+   * any No-PPE  -> ``non_compliant``
+   * else any PPE -> ``compliant``
+   * else         -> ``to_verify`` (nothing conclusive: hidden head, too small, too far...)
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Literal
+
+Label = Literal["PPE", "No-PPE"]
+Status = Literal["compliant", "non_compliant", "to_verify"]
+
+
+@dataclass(frozen=True)
+class Detection:
+    label: Label
+    box: tuple[float, float, float, float]   # xmin, ymin, xmax, ymax in pixels
+    score: float
+
+
+@dataclass(frozen=True)
+class AssociationConfig:
+    ppe_threshold: float = 0.30
+    no_ppe_threshold: float = 0.30
+    min_ioa: float = 0.5
+
+
+@dataclass
+class PersonResult:
+    person_id: int
+    status: Status
+    detections: list[Detection] = field(default_factory=list)
+
+
+def _area(b) -> float:
+    return max(0.0, b[2] - b[0]) * max(0.0, b[3] - b[1])
+
+
+def ioa(det_box, person_box) -> float:
+    """Share of the detection box inside the person box, in [0, 1]."""
+    ix = max(0.0, min(det_box[2], person_box[2]) - max(det_box[0], person_box[0]))
+    iy = max(0.0, min(det_box[3], person_box[3]) - max(det_box[1], person_box[1]))
+    a = _area(det_box)
+    return (ix * iy) / a if a > 0 else 0.0
+
+
+def _contains_centre(person_box, det_box) -> bool:
+    cx, cy = (det_box[0] + det_box[2]) / 2, (det_box[1] + det_box[3]) / 2
+    return person_box[0] <= cx <= person_box[2] and person_box[1] <= cy <= person_box[3]
+
+
+def assign(det: Detection, persons: list[tuple[int, tuple[float, float, float, float]]], min_ioa: float) -> int | None:
+    """Id of the person a detection belongs to, or None."""
+    best_key, best_id = None, None
+    for pid, pbox in persons:
+        share = ioa(det.box, pbox)
+        if share < min_ioa:
+            continue
+        key = (round(share, 6), _contains_centre(pbox, det.box), -_area(pbox))
+        if best_key is None or key > best_key:
+            best_key, best_id = key, pid
+    return best_id
+
+
+def status_of(dets: list[Detection]) -> Status:
+    if any(d.label == "No-PPE" for d in dets):
+        return "non_compliant"
+    if any(d.label == "PPE" for d in dets):
+        return "compliant"
+    return "to_verify"
+
+
+def associate(detections: list[Detection], persons: list[tuple[int, tuple[float, float, float, float]]],
+              cfg: AssociationConfig = AssociationConfig()) -> tuple[list[PersonResult], int]:
+    """Returns one result per person (input order) and the number of kept detections assigned to nobody."""
+    per_person: dict[int, list[Detection]] = {pid: [] for pid, _ in persons}
+    unassigned = 0
+    for d in sorted(detections, key=lambda d: -d.score):
+        thr = cfg.no_ppe_threshold if d.label == "No-PPE" else cfg.ppe_threshold
+        if d.score < thr:
+            continue
+        pid = assign(d, persons, cfg.min_ioa)
+        if pid is None:
+            unassigned += 1
+        else:
+            per_person[pid].append(d)
+    results = [PersonResult(person_id=pid, status=status_of(per_person[pid]), detections=per_person[pid])
+               for pid, _ in persons]
+    return results, unassigned

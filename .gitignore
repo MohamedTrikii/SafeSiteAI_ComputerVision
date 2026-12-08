@@ -27,3 +27,4 @@ kaggle.json
 .idea/
 .DS_Store
 Thumbs.db
+outputs/
