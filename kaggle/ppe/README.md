@@ -152,6 +152,20 @@ GPU on (T4, push with `--accelerator NvidiaTeslaT4`), about 5 to 6 h. Outputs:
 Note the Kaggle notebook version and the dataset version (`DATASET_VERSION`) in the PR. Do not open the notebook's
 `/edit` page during a run: it starts an interactive GPU session that takes the GPU.
 
+## 7. Error analysis (P4)
+
+[`eval/ppe_error_analysis.ipynb`](eval/ppe_error_analysis.ipynb) runs on CPU, no GPU and no model: it reads
+`predictions.pt` from the training output and the test images. Locally, with the training output in
+`../kaggle-out/train-v3/` and the dataset in `../kaggle-out/local-v3/safesiteai-ppe-data/` (paths in the top cell):
+
+```bash
+kaggle kernels output mtrikii/safesiteai-ppe-training -p ../kaggle-out/train-v3
+jupyter nbconvert --to notebook --execute kaggle/ppe/eval/ppe_error_analysis.ipynb --output-dir ../kaggle-out/eval-v3
+```
+
+It writes `error_analysis.json` and example grids (`fn_*.png`, `fp_*.png`) to `../kaggle-out/eval-v3/`, and prints a
+Markdown summary. Results of the current model: [docs/ppe-model.md](../../docs/ppe-model.md).
+
 ## Never committed
 
 Images, datasets and weights (`data/`, `datasets/`, `safesiteai-ppe-data/`, `*.pt`, `*.pth`, `weights/`) are
