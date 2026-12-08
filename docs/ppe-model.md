@@ -2,6 +2,24 @@
 
 Owner: Mohamed Triki. Issues: P3 (#7, training), P4 (#8, evaluation).
 
+## Summary
+
+| Key figure (test set, 1,566 unseen images) | Value | In practice |
+|---|---:|---|
+| **No-PPE recall** | **87.8 %** | of 10 workers without a helmet or vest, 9 are flagged, 1 is missed |
+| PPE recall | 94.8 % | of 10 helmets or vests worn, 9 to 10 are found |
+| No-PPE precision | 67.2 % | about 1 alert in 3 is false (a lower bound: many are unlabelled real cases) |
+| mAP@50 / mAP@50:95 | 0.890 / 0.522 | standard detection scores, both classes |
+| GPU inference (T4) | 157 ms / image | about 6 images per second |
+| CPU inference (4 cores) | 3.4 s / image | too slow for live video on CPU: to address in ppe-service (P5) |
+
+**Verdict:** good enough to power ppe-service. The model is reliable on clear, normally lit, medium-sized workers
+(No-PPE recall 0.91–0.92) and weaker on **far-away (small), dark, crowded or border-cut** workers (0.77–0.83) and
+on images that look unlike the training data (one source drops to 0.39). It must not be the only safeguard for
+those cases: the person association (P5) and camera placement matter.
+
+![Validation mAP per epoch](img/ppe/v3-map-curves.png)
+
 ## Model
 
 | | |
@@ -12,6 +30,7 @@ Owner: Mohamed Triki. Issues: P3 (#7, training), P4 (#8, evaluation).
 | Settings | SGD lr 0.01, batch 4, warmup + cosine, AMP, images resized to 640 (max 1024), flip / colour / scale augmentation |
 | Checkpoint | `ppe_fasterrcnn_best.pth`, epoch 8, chosen on val (0.5 · mAP@50 + 0.5 · AP50 No-PPE) |
 | Operating threshold | **0.30**, chosen on val: highest score threshold keeping val No-PPE recall ≥ 0.90 (stored in the checkpoint as `score_threshold`) |
+| Curves | [training losses](img/ppe/v3-loss-curves.png), [validation mAP](img/ppe/v3-map-curves.png) |
 
 Weights are not in git: download them with
 `kaggle kernels output mtrikii/safesiteai-ppe-training -p services/ppe-service/weights` (git-ignored folder).

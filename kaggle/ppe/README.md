@@ -10,6 +10,10 @@ Owner: Mohamed Triki. Two Kaggle notebooks:
 The data notebook merges 4 commercially usable sources into one 2-class dataset and you publish it as the private Kaggle Dataset
 **`safesiteai-ppe-data`**. Every training run reads it from `/kaggle/input` (see section 6).
 
+> **Current model** (training version 3, dataset v2): test mAP@50 **0.890**, No-PPE recall **0.878** and precision
+> 0.672 at the threshold 0.30 chosen on val, 157 ms / image on a T4. Details and error analysis:
+> [docs/ppe-model.md](../../docs/ppe-model.md).
+
 All commands run from the **repo root** (`safesiteai/`).
 
 > Shortcut for every step below: `scripts/kaggle.sh` (`push`, `status`, `output`, `publish`), see the
