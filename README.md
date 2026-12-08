@@ -29,7 +29,7 @@ enabled, and if one of them fails or is turned off, the core analysis still runs
 | **Behaviour** | Detects phone use and smoking, and assigns each detection to a person | `phone` / `cigarette` per person | `behavior-service` :8005 | Roboflow (see [datasets](docs/datasets.md)) |
 
 Models are trained on **Kaggle** (GPU), code lives on **GitHub**, work is tracked on the
-**[SafeSiteAI Board](PROJECT_BOARD_URL)** (GitHub Project).
+**[SafeSiteAI Board](https://github.com/users/MohamedTrikii/projects/10)** (GitHub Project).
 
 > Status: **skeleton**. Every service returns valid dummy data that matches the contracts; no ML is wired in yet.
 
@@ -37,9 +37,9 @@ Models are trained on **Kaggle** (GPU), code lives on **GitHub**, work is tracke
 
 | Member | GitHub | Main module | Owns |
 |---|---|---|---|
-| Mohamed Triki (lead) | @MOHAMED_GH | PPE | `services/ppe-service/`, `kaggle/ppe/` |
-| Ibrahim Ben Abdallah | @IBRAHIM_GH | Vehicles & proximity | `services/vehicle-service/`, `kaggle/vehicle/` |
-| Skandar Souissi | @SKANDAR_GH | Persons & tracking | `services/person-service/`, `kaggle/person/` |
+| Mohamed Triki (lead) | @MohamedTrikii | PPE | `services/ppe-service/`, `kaggle/ppe/` |
+| Ibrahim Ben Abdallah | @Ibrahim5501 | Vehicles & proximity | `services/vehicle-service/`, `kaggle/vehicle/` |
+| Skandar Souissi | @skandarsouissi | Persons & tracking | `services/person-service/`, `kaggle/person/` |
 
 The innovation modules (fire, behaviour) and the orchestrator epic have no owner yet: take the issue on the board.
 
