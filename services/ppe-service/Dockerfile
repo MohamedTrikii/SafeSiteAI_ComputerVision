@@ -9,8 +9,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY shared/ ./shared/
 COPY services/ppe-service/ .
+# Weights are mounted at /app/weights (docker-compose.yml); without them the service runs in degraded mode.
 
 EXPOSE 8002
-HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=5 \
+# start-period: the model (~170 MB) is loaded before the first request is served
+HEALTHCHECK --interval=10s --timeout=3s --start-period=60s --retries=5 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8002/health', timeout=2)"
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8002"]
