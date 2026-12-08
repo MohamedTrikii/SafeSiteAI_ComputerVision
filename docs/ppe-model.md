@@ -127,3 +127,29 @@ Notebook: [`kaggle/ppe/eval/ppe_error_analysis.ipynb`](../kaggle/ppe/eval/ppe_er
   of the background false alarms to measure the true precision, add darker and far-away images.
 * Model (if recall must go up): higher input size for small heads (`IMG_MIN_SIZE` 800), more epochs (val mAP@50:95
   was still rising slightly at epoch 10, mAP@50 flat), brightness augmentation.
+
+## Model v2 (ready to train)
+
+Issue P16. Code ready and tested (CPU, small subset); **not trained yet**: the first GPU run was stopped on purpose.
+The results above are model v1. Run it with the commands in [kaggle/ppe/README.md](../kaggle/ppe/README.md#6-training-p3-p16).
+
+| | v1 (results above) | v2 | Why |
+|---|---|---|---|
+| Classes | PPE, No-PPE | **helmet, vest, no_helmet, no_vest** | ppe-service can require a helmet *and* a vest (`PPE_REQUIRED`) |
+| Images and split | 14,432, 4 sources | **the same** (checked box by box) | fair comparison on the same test images |
+| Inference size | 640 (max 1024) | **800** (max 1333) | small (far-away) heads: recall 0.83 against 0.92 for medium ones |
+| Training sizes | 640 | **random 640 to 960 per batch** | scale robustness; also lets ppe-service run at 640 on CPU |
+| Sampling | uniform | **repeat factor sampling** (LVIS, t = 0.3) | vest and no_vest are in few images (12 % and 8 % of train images on 3 sources) |
+| Colour jitter | brightness / contrast 0.25 | **0.4** | dark boxes: recall 0.77 |
+| Epochs | 10 | **12**, validation from epoch 6 | val mAP@50:95 still rising at epoch 10; no GPU time spent validating early epochs |
+| Best checkpoint | 0.5 · mAP@50 + 0.5 · AP50 No-PPE | 0.5 · mAP@50 + 0.5 · mean AP50 (no_helmet, no_vest) | same idea, per missing item |
+| Threshold | val No-PPE recall ≥ 0.90 | same rule on no_helmet + no_vest merged | comparable with v1 |
+| Extra outputs | | metrics merged into PPE / No-PPE, test and CPU time at 640 | v1 comparison, choice of the ppe-service input size |
+
+Expected GPU time: about 7 h on a T4 (the run stops itself before Kaggle's 12 h limit and still writes its outputs).
+
+**Deployment rule**: v2 replaces v1 in ppe-service only if, on the same test images, its merged No-PPE recall is at
+least v1's (0.878) and its precision is not lower.
+
+**Known limit**: Hard Hat Workers (about half of the images) labels heads only, never vests, so its visible vests are
+trained as background. Watch the `vest` / `no_vest` recall per source in the error analysis.

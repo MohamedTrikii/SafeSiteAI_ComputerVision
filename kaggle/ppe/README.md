@@ -5,10 +5,17 @@ Owner: Mohamed Triki. Two Kaggle notebooks:
 | Folder | Notebook | Kernel | Issues |
 |---|---|---|---|
 | `kaggle/ppe/` | [`prepare_ppe_data.ipynb`](prepare_ppe_data.ipynb) | `mtrikii/safesiteai-ppe-data-prep` (CPU, internet on) | P1, P2 |
-| `kaggle/ppe/train/` | [`train_ppe.ipynb`](train/train_ppe.ipynb) | `mtrikii/safesiteai-ppe-training` (GPU) | P3, P4 |
+| `kaggle/ppe/train/` | [`train_ppe.ipynb`](train/train_ppe.ipynb) | `mtrikii/safesiteai-ppe4-training` (GPU, model v2) | P3, P4, P16 |
 
-The data notebook merges 4 commercially usable sources into one 2-class dataset and you publish it as the private Kaggle Dataset
-**`safesiteai-ppe-data`**. Every training run reads it from `/kaggle/input` (see section 6).
+The data notebook merges 4 commercially usable sources. `CLASS_SCHEME` picks the classes:
+
+| Scheme | Classes | Output | Model |
+|---|---|---|---|
+| `"4class"` (default) | helmet, vest, no_helmet, no_vest | `safesiteai-ppe4-data`, read by the training kernel from the prep kernel's output (`kernel_sources`, nothing to publish) | **v2** |
+| `"2class"` | PPE, No-PPE | `safesiteai-ppe-data`, published as a private Kaggle Dataset | v1 (kernel `mtrikii/safesiteai-ppe-training`, version 3) |
+
+Both schemes keep the same images and the same train / val / test split (checked box by box), so v1 and v2 are tested
+on the same images.
 
 > **Current model** (training version 3, dataset v2): test mAP@50 **0.890**, No-PPE recall **0.878** and precision
 > 0.672 at the threshold 0.30 chosen on val, 157 ms / image on a T4. Details and error analysis:
@@ -135,20 +142,26 @@ default (do not pass `--public`). For a rebuild: `kaggle datasets version -p ../
 Then share it: dataset page > **Settings** > **Sharing** > add Ibrahim and Skandar (Kaggle usernames), and put
 `"mtrikii/safesiteai-ppe-data"` in `kaggle/ppe/train/kernel-metadata.json` (`dataset_sources`, already there).
 
-## 6. Training (P3)
+## 6. Training (P3, P16)
+
+The prep kernel must have run with `CLASS_SCHEME = "4class"` first (its output is mounted by the training kernel).
 
 ```bash
-kaggle kernels push -p kaggle/ppe/train
-kaggle kernels output mtrikii/safesiteai-ppe-training -p services/ppe-service/weights
+py -m kaggle kernels push -p kaggle/ppe/train            # about 7 h on a T4
+py -m kaggle kernels status mtrikii/safesiteai-ppe4-training
+py -m kaggle kernels output mtrikii/safesiteai-ppe4-training -p ../kaggle-out/train-v4
 ```
 
-`train_ppe.ipynb` reads the prepared COCO files of `safesiteai-ppe-data` (splits as published, no re-split),
-whether Kaggle mounts it at `/kaggle/input/safesiteai-ppe-data` or `/kaggle/input/datasets/<owner>/safesiteai-ppe-data`.
-GPU on (T4, push with `--accelerator NvidiaTeslaT4`), about 5 to 6 h. Outputs:
+`train_ppe.ipynb` takes its classes from the attached dataset (`DATASET_SLUG`), so the same notebook trains v1
+(`safesiteai-ppe-data`) or v2 (`safesiteai-ppe4-data`). Settings of model v2 and why: [docs/ppe-model.md](../../docs/ppe-model.md#model-v2-ready-to-train).
+Outputs:
 
-* `ppe_fasterrcnn_best.pth`: best epoch on val (0.5 · mAP@50 + 0.5 · AP50 No-PPE), with classes, config, run info and
-  `score_threshold`, the highest threshold keeping val No-PPE recall ≥ 0.90 (chosen on val, never on test).
-* `metrics.json`: test metrics at that threshold, val threshold curve, run config, inference times.
+* `ppe_fasterrcnn_best.pth`: best epoch on val (0.5 · mAP@50 + 0.5 · mean AP50 of the missing-PPE classes), with
+  classes, config, run info and `score_threshold`, the highest threshold keeping the val recall of missing PPE
+  (classes merged) ≥ 0.90 (chosen on val, never on test).
+* `metrics.json`: test metrics at that threshold per class, the same **merged into PPE / No-PPE** (`merged_2class`,
+  comparable with v1), at smaller inference sizes (`by_eval_size`), val threshold curve, run config, GPU and CPU
+  inference times per size.
 * `history.json` and `last.pth` (full training state), written after every epoch.
 * `predictions.pt`: raw val / test predictions, for the P4 error analysis without a GPU.
 * `loss_curves.png`, `map_curves.png`, `samples/`.
@@ -159,7 +172,9 @@ Note the Kaggle notebook version and the dataset version (`DATASET_VERSION`) in 
 ## 7. Error analysis (P4)
 
 [`eval/ppe_error_analysis.ipynb`](eval/ppe_error_analysis.ipynb) runs on CPU, no GPU and no model: it reads
-`predictions.pt` from the training output and the test images. Locally, with the training output in
+`predictions.pt` from the training output and the test images. Predictions of a 4-class model are merged into
+PPE / No-PPE on load, so the analysis is the same as for v1 (checked: identical output on v1 predictions in both
+formats). Locally, with the training output in
 `../kaggle-out/train-v3/` and the dataset in `../kaggle-out/local-v3/safesiteai-ppe-data/` (paths in the top cell):
 
 ```bash
