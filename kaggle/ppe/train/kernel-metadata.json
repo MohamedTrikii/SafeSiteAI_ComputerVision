@@ -1,13 +1,13 @@
 {
-  "id": "mtrikii/safesiteai-ppe-training",
-  "title": "safesiteai-ppe-training",
+  "id": "mtrikii/safesiteai-ppe4-training",
+  "title": "safesiteai-ppe4-training",
   "code_file": "train_ppe.ipynb",
   "language": "python",
   "kernel_type": "notebook",
   "is_private": true,
   "enable_gpu": true,
   "enable_internet": true,
-  "dataset_sources": ["mtrikii/safesiteai-ppe-data"],
+  "dataset_sources": [],
   "competition_sources": [],
-  "kernel_sources": []
+  "kernel_sources": ["mtrikii/safesiteai-ppe-data-prep"]
 }
