@@ -146,7 +146,15 @@ The results above are model v1. Run it with the commands in [kaggle/ppe/README.m
 | Threshold | val No-PPE recall ≥ 0.90 | same rule on no_helmet + no_vest merged | comparable with v1 |
 | Extra outputs | | metrics merged into PPE / No-PPE, test and CPU time at 640 | v1 comparison, choice of the ppe-service input size |
 
-Expected GPU time: about 7 h on a T4 (the run stops itself before Kaggle's 12 h limit and still writes its outputs).
+Expected GPU time: about 7 h on a T4 (v1: 21 min / epoch at 640). If the 12 epochs do not fit in 9 h, the run trains
+fewer and stretches the cosine schedule over them; a stopped run can be resumed from its `last.pth`
+([how](../kaggle/ppe/README.md#6-training-p3-p16)).
+
+**Anchors kept at the torchvision default, checked on our boxes.** The FPN anchors are one size per level
+(32, 64, 128, 256, 512 px on P2 to P6) × 3 ratios h/w (0.5, 1, 2), so 3 anchors per position. On the train boxes
+resized to 800 px (35,600 boxes), √(area) is 29 px at the 5th percentile, 80 px median and 286 px at the 95th, and
+the ratio h/w is 0.88 / 1.25 / 1.92 (10th / median / 90th): the default sizes and ratios cover them. Only 6 % of the
+boxes are under 32 px, so smaller anchors (16 px) would change little and would no longer match the COCO-pretrained RPN.
 
 **Deployment rule**: v2 replaces v1 in ppe-service only if, on the same test images, its merged No-PPE recall is at
 least v1's (0.878) and its precision is not lower.

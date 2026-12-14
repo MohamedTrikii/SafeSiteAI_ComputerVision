@@ -166,6 +166,15 @@ Outputs:
 * `predictions.pt`: raw val / test predictions, for the P4 error analysis without a GPU.
 * `loss_curves.png`, `map_curves.png`, `samples/`.
 
+**Time budget.** After the first epoch the notebook checks that `NUM_EPOCHS` fit in `TIME_BUDGET_H` (9 h); if not,
+it trains fewer epochs and stretches the cosine learning-rate schedule over them, so the rate still decays fully.
+
+**Resume a stopped run.** Add the stopped version's output as an input of the notebook (Add Input > Your Work >
+`safesiteai-ppe4-training`, that version), set `RESUME_FROM` in the top cell to its `last.pth` (for example
+`"/kaggle/input/safesiteai-ppe4-training/last.pth"`; check the mount path in the input panel) and run again:
+weights, optimizer, scheduler, history and the best checkpoint come back and training goes on from the next epoch.
+Set it back to `None` for a new run.
+
 Note the Kaggle notebook version and the dataset version (`DATASET_VERSION`) in the PR. Do not open the notebook's
 `/edit` page during a run: it starts an interactive GPU session that takes the GPU.
 
