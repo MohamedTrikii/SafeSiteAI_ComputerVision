@@ -7,10 +7,20 @@ Rule
    (IoA = intersection / detection area), if that share is at least ``min_ioa``.
    Ties: the person whose box contains the detection centre, then the smaller person box (the closer person when
    two overlap). A detection that matches no person is dropped (counted in ``unassigned``).
-3. Status per person (a missed No-PPE is worse than a false alarm, so No-PPE wins):
+3. Status per person (a missed No-PPE is worse than a false alarm, so No-PPE wins).
+
+   Model v2 (4 classes) tells which item each box is about (``item``: helmet or vest), so the required items count
+   (``AssociationConfig.required``, default helmet and vest):
+   * a missing required item (no_helmet, no_vest)      -> ``non_compliant``
+   * every required item seen worn                     -> ``compliant``
+   * otherwise (e.g. helmet seen, vest not visible)    -> ``to_verify``
+
+   Model v1 (2 classes, ``item`` is None) cannot tell a helmet from a vest:
    * any No-PPE  -> ``non_compliant``
    * else any PPE -> ``compliant``
    * else         -> ``to_verify`` (nothing conclusive: hidden head, too small, too far...)
+
+The API labels stay ``PPE`` / ``No-PPE`` for both models (contract unchanged).
 """
 
 from __future__ import annotations
@@ -20,6 +30,8 @@ from typing import Literal
 
 Label = Literal["PPE", "No-PPE"]
 Status = Literal["compliant", "non_compliant", "to_verify"]
+Item = Literal["helmet", "vest"]
+ITEMS: tuple[str, ...] = ("helmet", "vest")
 
 
 @dataclass(frozen=True)
@@ -27,6 +39,7 @@ class Detection:
     label: Label
     box: tuple[float, float, float, float]   # xmin, ymin, xmax, ymax in pixels
     score: float
+    item: Item | None = None                 # model v2 only: which PPE item the box is about
 
 
 @dataclass(frozen=True)
@@ -34,6 +47,7 @@ class AssociationConfig:
     ppe_threshold: float = 0.30
     no_ppe_threshold: float = 0.30
     min_ioa: float = 0.5
+    required: tuple[str, ...] = ITEMS        # items a person must wear (model v2 only)
 
 
 @dataclass
@@ -73,7 +87,12 @@ def assign(det: Detection, persons: list[tuple[int, tuple[float, float, float, f
     return best_id
 
 
-def status_of(dets: list[Detection]) -> Status:
+def status_of(dets: list[Detection], required: tuple[str, ...] = ITEMS) -> Status:
+    if any(d.item is not None for d in dets):
+        if any(d.label == "No-PPE" and d.item in required for d in dets):
+            return "non_compliant"
+        worn = {d.item for d in dets if d.label == "PPE"}
+        return "compliant" if required and all(i in worn for i in required) else "to_verify"
     if any(d.label == "No-PPE" for d in dets):
         return "non_compliant"
     if any(d.label == "PPE" for d in dets):
@@ -95,6 +114,6 @@ def associate(detections: list[Detection], persons: list[tuple[int, tuple[float,
             unassigned += 1
         else:
             per_person[pid].append(d)
-    results = [PersonResult(person_id=pid, status=status_of(per_person[pid]), detections=per_person[pid])
+    results = [PersonResult(person_id=pid, status=status_of(per_person[pid], cfg.required), detections=per_person[pid])
                for pid, _ in persons]
     return results, unassigned

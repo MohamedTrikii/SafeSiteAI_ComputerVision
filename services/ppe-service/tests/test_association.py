@@ -102,3 +102,47 @@ def test_status_of():
     assert status_of([]) == "to_verify"
     assert status_of([det("PPE", (0, 0, 1, 1))]) == "compliant"
     assert status_of([det("PPE", (0, 0, 1, 1)), det("No-PPE", (0, 0, 1, 1))]) == "non_compliant"
+
+
+# ---- Model v2 (4 classes): detections carry the item (helmet / vest) and the required items count.
+
+HEAD = (120, 100, 180, 150)
+TORSO = (110, 160, 190, 280)
+
+
+def item(label, it, box, score=0.9):
+    return Detection(label=label, box=tuple(float(v) for v in box), score=score, item=it)
+
+
+def test_v2_helmet_and_vest_worn_is_compliant():
+    res, _ = associate([item("PPE", "helmet", HEAD), item("PPE", "vest", TORSO)], [P1], CFG)
+    assert res[0].status == "compliant"
+
+
+def test_v2_helmet_without_visible_vest_is_to_verify():
+    """v1 would say compliant here: a v2 model knows the vest was never seen."""
+    res, _ = associate([item("PPE", "helmet", HEAD)], [P1], CFG)
+    assert res[0].status == "to_verify"
+
+
+def test_v2_missing_vest_is_non_compliant_even_with_a_helmet():
+    res, _ = associate([item("PPE", "helmet", HEAD), item("No-PPE", "vest", TORSO)], [P1], CFG)
+    assert res[0].status == "non_compliant"
+
+
+def test_v2_missing_item_that_is_not_required_is_ignored():
+    cfg = AssociationConfig(ppe_threshold=0.3, no_ppe_threshold=0.3, min_ioa=0.5, required=("helmet",))
+    res, _ = associate([item("PPE", "helmet", HEAD), item("No-PPE", "vest", TORSO)], [P1], cfg)
+    assert res[0].status == "compliant"
+
+
+def test_v2_helmet_only_rule():
+    cfg = AssociationConfig(ppe_threshold=0.3, no_ppe_threshold=0.3, min_ioa=0.5, required=("helmet",))
+    assert associate([item("No-PPE", "helmet", HEAD)], [P1], cfg)[0][0].status == "non_compliant"
+    assert associate([item("PPE", "vest", TORSO)], [P1], cfg)[0][0].status == "to_verify"
+
+
+def test_v1_detections_keep_the_v1_rule():
+    """No item (2-class model): one PPE box is enough, whatever PPE_REQUIRED says."""
+    cfg = AssociationConfig(ppe_threshold=0.3, no_ppe_threshold=0.3, min_ioa=0.5, required=("helmet", "vest"))
+    assert associate([det("PPE", HEAD)], [P1], cfg)[0][0].status == "compliant"

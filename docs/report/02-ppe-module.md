@@ -134,3 +134,40 @@ Suffisant pour une analyse image par image, trop lent pour de la vidéo en direc
 * **Suivi en production** : enregistrer la part de `to_verify` et de `non_compliant` par caméra ; une hausse brutale
   signale une caméra déplacée, un éclairage changé ou des images trop différentes des données d'entraînement. Dans ce
   cas, annoter quelques centaines d'images de ce chantier et réentraîner (retour à la phase 3 de CRISP-DM).
+
+## 2.8 Deuxième itération CRISP-DM : modèle v2
+
+L'évaluation de la v1 (section 2.5) a renvoyé à la phase de **préparation des données** et de **modélisation**, comme le
+prévoit le cycle CRISP-DM :
+
+| Constat de la v1 | Changement dans la v2 |
+|---|---|
+| Casque et gilet dans une seule classe : impossible d'exiger les deux | **4 classes** : casque, gilet, sans casque, sans gilet. Le service applique la règle de la zone (`PPE_REQUIRED`) |
+| Ouvriers lointains moins bien détectés (rappel 0,83) | entrée à **800 px** au lieu de 640, entraînement **multi-échelle** (640 à 960 px) |
+| Images sombres (rappel 0,77) | augmentation de luminosité et de contraste plus forte |
+| Gilets et « sans gilet » rares dans les données | **suréchantillonnage** des images qui en contiennent (méthode LVIS) |
+| Temps CPU de 2,5 à 3,4 s par image | évaluation et chronométrage aussi à 640 px, pour choisir la taille d'inférence sur des chiffres |
+
+Les images et le découpage train / val / test sont **identiques** à ceux de la v1 (vérifié boîte par boîte) : les deux
+modèles sont comparés sur les mêmes images de test, avec les mêmes métriques regroupées en PPE / No-PPE.
+**Règle de déploiement** : la v2 ne remplace la v1 que si son rappel No-PPE est au moins égal (0,878) sans perte de
+précision. Cette règle a été fixée **avant** l'entraînement.
+
+**Résultats** (entraînement Kaggle sur T4 : 11 époques en 7 h, meilleure époque 10, seuil 0,40 choisi sur la validation ;
+détail dans [docs/ppe-model.md](../ppe-model.md#model-v2-results)) :
+
+| Test, 1 566 images, classes regroupées | v1 | v2 |
+|---|---:|---:|
+| **Rappel No-PPE** | 0,878 | **0,883** |
+| **Précision No-PPE** | 0,672 | **0,698** |
+| No-PPE manqués / fausses alertes | 199 / 699 | **191 / 623** |
+| mAP@50 / mAP@50:95 | 0,890 / 0,522 | **0,893 / 0,531** |
+
+La règle est respectée : **la v2 devient le modèle de ppe-service**. Le gain sur les classes regroupées est faible ;
+le vrai gain est que la v2 dit **quel équipement manque**. Les groupes visés progressent un peu (petites boîtes
+0,83 → 0,84, boîtes sombres 0,77 → 0,79) mais restent les cas difficiles.
+
+Limite : l'absence de casque est bien détectée (rappel 0,94), l'absence de gilet ne l'est pas encore (rappel 0,67,
+précision 0,43). La source Hard Hat Workers (environ la moitié des images) n'annote jamais les gilets : le modèle a
+appris des gilets et des torses visibles comme du fond. La correction relève des données (annoter les gilets sur un
+échantillon de ces images), pas du modèle : c'est le point de départ d'une troisième itération.

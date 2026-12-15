@@ -80,3 +80,34 @@ def test_real_model_returns_the_contract(monkeypatch):
         assert r.status_code == 200
         body = PPEDetectResponse.model_validate(r.json())
         assert [p.person_id for p in body.ppe] == [1, 2]
+
+
+def test_invalid_required_items_stop_the_service(monkeypatch, tmp_path):
+    monkeypatch.setenv("PPE_REQUIRED", "helmet,gloves")
+    with pytest.raises(ValueError, match="PPE_REQUIRED"):
+        with client_with(str(tmp_path / "missing.pth"), monkeypatch):
+            pass
+
+
+@pytest.mark.skipif(os.getenv("PPE_SKIP_MODEL_TESTS"), reason="model tests disabled")
+def test_four_class_checkpoint_loads_and_keeps_the_contract(monkeypatch, tmp_path):
+    """A model v2 checkpoint (random weights) loads, detections are mapped back to PPE / No-PPE."""
+    torch = pytest.importorskip("torch")
+    from torchvision.models.detection import fasterrcnn_resnet50_fpn_v2
+
+    from detector import CLASS_SCHEMES, PPEDetector
+
+    classes = CLASS_SCHEMES["v2"]
+    model = fasterrcnn_resnet50_fpn_v2(weights=None, weights_backbone=None, num_classes=len(classes))
+    path = tmp_path / "v2.pth"
+    torch.save({"model_state": model.state_dict(), "classes": classes, "epoch": 1, "score_threshold": 0.4,
+                "config": {"min_size": 320, "max_size": 480}}, path)
+    det = PPEDetector(path)
+    assert det.loaded and det.has_items and det.score_threshold == 0.4
+    dets, size = det.detect(jpeg(), min_score=0.0)
+    assert size == (320, 240)
+    assert all(d.label in ("PPE", "No-PPE") and d.item in ("helmet", "vest") for d in dets)
+    with client_with(str(path), monkeypatch) as c:
+        r = post(c)
+        assert r.status_code == 200
+        PPEDetectResponse.model_validate(r.json())
