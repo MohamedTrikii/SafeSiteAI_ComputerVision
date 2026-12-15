@@ -1,7 +1,7 @@
 {
-  "id": "<kaggle-username>/safesiteai-vehicle-training",
-  "title": "safesiteai-vehicle-training",
-  "code_file": "train_vehicle.ipynb",
+  "id": "ibrahimabdallah123/safesiteai-vehicle-with-other-training",
+  "title": "safesiteai-vehicle-with-other-training",
+  "code_file": "train_vehicle_with_other.ipynb",
   "language": "python",
   "kernel_type": "notebook",
   "is_private": true,
