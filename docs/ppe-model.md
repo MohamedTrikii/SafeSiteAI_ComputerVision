@@ -1,8 +1,12 @@
 # PPE model: results and error analysis
 
-Owner: Mohamed Triki. Issues: P3 (#7, training), P4 (#8, evaluation).
+Owner: Mohamed Triki. Issues: P3 (#7, training), P4 (#8, evaluation), P16 (#17, model v2).
 
-## Summary
+> **Current model: v2** (4 classes, trained 2026-12-15), see [Model v2: results](#model-v2-results). It passes the
+> deployment rule against v1 on the same test images (No-PPE recall 0.883 against 0.878, precision 0.698 against
+> 0.672) and tells which item is missing. The sections below, up to "Model v2", are model v1, kept for the comparison.
+
+## Summary (model v1)
 
 | Key figure (test set, 1,566 unseen images) | Value | In practice |
 |---|---:|---|
@@ -128,10 +132,12 @@ Notebook: [`kaggle/ppe/eval/ppe_error_analysis.ipynb`](../kaggle/ppe/eval/ppe_er
 * Model (if recall must go up): higher input size for small heads (`IMG_MIN_SIZE` 800), more epochs (val mAP@50:95
   was still rising slightly at epoch 10, mAP@50 flat), brightness augmentation.
 
-## Model v2 (ready to train)
+## Model v2
 
-Issue P16. Code ready and tested (CPU, small subset); **not trained yet**: the first GPU run was stopped on purpose.
-The results above are model v1. Run it with the commands in [kaggle/ppe/README.md](../kaggle/ppe/README.md#6-training-p3-p16).
+Issue P16 (#17). Same images, same split and same test set as v1; trained with the commands in
+[kaggle/ppe/README.md](../kaggle/ppe/README.md#6-training-p3-p16).
+
+### Settings: what changed and why
 
 | | v1 (results above) | v2 | Why |
 |---|---|---|---|
@@ -146,9 +152,8 @@ The results above are model v1. Run it with the commands in [kaggle/ppe/README.m
 | Threshold | val No-PPE recall ≥ 0.90 | same rule on no_helmet + no_vest merged | comparable with v1 |
 | Extra outputs | | metrics merged into PPE / No-PPE, test and CPU time at 640 | v1 comparison, choice of the ppe-service input size |
 
-Expected GPU time: about 7 h on a T4 (v1: 21 min / epoch at 640). If the 12 epochs do not fit in 9 h, the run trains
-fewer and stretches the cosine schedule over them; a stopped run can be resumed from its `last.pth`
-([how](../kaggle/ppe/README.md#6-training-p3-p16)).
+If the planned epochs do not fit in 9 h, the run trains fewer and stretches the cosine schedule over them; a stopped
+run can be resumed from its `last.pth` ([how](../kaggle/ppe/README.md#6-training-p3-p16)).
 
 **Anchors kept at the torchvision default, checked on our boxes.** The FPN anchors are one size per level
 (32, 64, 128, 256, 512 px on P2 to P6) × 3 ratios h/w (0.5, 1, 2), so 3 anchors per position. On the train boxes
@@ -156,8 +161,54 @@ resized to 800 px (35,600 boxes), √(area) is 29 px at the 5th percentile, 80 p
 the ratio h/w is 0.88 / 1.25 / 1.92 (10th / median / 90th): the default sizes and ratios cover them. Only 6 % of the
 boxes are under 32 px, so smaller anchors (16 px) would change little and would no longer match the COCO-pretrained RPN.
 
-**Deployment rule**: v2 replaces v1 in ppe-service only if, on the same test images, its merged No-PPE recall is at
-least v1's (0.878) and its precision is not lower.
+**Deployment rule** (set before training): v2 replaces v1 in ppe-service only if, on the same test images, its merged
+No-PPE recall is at least v1's (0.878) and its precision is not lower.
 
-**Known limit**: Hard Hat Workers (about half of the images) labels heads only, never vests, so its visible vests are
-trained as background. Watch the `vest` / `no_vest` recall per source in the error analysis.
+### Model v2: results
+
+| | |
+|---|---|
+| Training | Kaggle notebook `mtrikii/safesiteai-ppe4-training` **version 2**, Tesla T4, 36 min / epoch: 12 planned epochs did not fit in 9 h, so **11 epochs** with the cosine schedule stretched to end at its floor (7 h in all) |
+| Checkpoint | epoch **10** (val mAP@50 0.842, mAP@50:95 0.549); validation flat from epoch 8 |
+| Operating threshold | **0.40**, chosen on val with the same rule as v1 (val missing-PPE recall ≥ 0.90) |
+| Curves | [training losses](img/ppe/v4-loss-curves.png), [validation mAP](img/ppe/v4-map-curves.png) |
+
+![Validation mAP per epoch, model v2](img/ppe/v4-map-curves.png)
+
+**Against v1, same 1,566 test images, classes merged into PPE / No-PPE** (IoU 0.5, each model at its own threshold):
+
+| | v1 | v2 |
+|---|---:|---:|
+| **No-PPE recall** | 0.878 | **0.883** |
+| **No-PPE precision** | 0.672 | **0.698** |
+| No-PPE missed / false alarms | 199 / 699 | **191 / 623** |
+| PPE recall / precision | 0.948 / 0.796 | 0.944 / **0.830** |
+| mAP@50 / mAP@50:95 | 0.890 / 0.522 | **0.893 / 0.531** |
+| No-PPE recall at score 0.3 / 0.5 / 0.7 (report only) | 0.878 / 0.860 / 0.838 | 0.889 / 0.874 / 0.849 |
+
+The rule is met: **v2 is the ppe-service model.** The gain is small on the merged classes; the real gain is that v2
+says *which* item is missing.
+
+**Per class (test, score ≥ 0.40):**
+
+| Class | AP50 | AP50:95 | Precision | Recall | TP | FP | FN |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| helmet | 0.937 | 0.563 | 0.841 | 0.953 | 3539 | 670 | 174 |
+| vest | 0.898 | 0.620 | 0.774 | 0.898 | 632 | 185 | 72 |
+| **no_helmet** | 0.909 | 0.537 | 0.785 | **0.939** | 1223 | 335 | 80 |
+| **no_vest** | **0.553** | 0.284 | **0.433** | **0.665** | 220 | 288 | 111 |
+| **All** | mAP@50 **0.824** | mAP@50:95 **0.501** | | | | | |
+
+**Error analysis, v1 → v2** (same notebook, No-PPE recall by group): small boxes 0.829 → 0.844, dark boxes
+0.766 → 0.785, border-cut 0.756 → 0.780, Construction Site Safety 0.389 → 0.427, Ultralytics Construction-PPE
+0.816 → 0.839 with its false alarms halved (174 → 87). Misses with the right box under the threshold drop from 48 to 39.
+The v2 changes aimed at these groups and they improve, but only by 1 to 4 points: they remain the weak cases.
+
+**Inference, batch 1, fp32:** 259 ms / image on a T4 (v1: 157 ms) and 4.4 s on Kaggle's 4 CPU cores (v1: 3.4 s),
+because the input is 800 px. At `PPE_MIN_SIZE=640` the CPU time drops to 3.1 s with No-PPE recall 0.881 but precision
+0.654: keep 800 unless the CPU is too slow.
+
+**Known limit: `no_vest`** (recall 0.665, precision 0.433). Hard Hat Workers (about half of the images) labels heads
+only, never vests, so its visible vests and bare torsos are trained as background. A missing helmet is reliable
+(0.939); a missing vest is not yet. Fix in the data, not the model: label vests on a sample of Hard Hat Workers images
+or drop vest training on that source.
