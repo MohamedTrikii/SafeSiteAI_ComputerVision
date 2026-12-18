@@ -1,7 +1,8 @@
 """PPE detector: the Faster R-CNN trained in kaggle/ppe/train/train_ppe.ipynb.
 
-Two checkpoint formats are accepted: model v1 (PPE, No-PPE) and model v2 (helmet, vest, no_helmet, no_vest). Both
-come out as ``PPE`` / ``No-PPE`` detections (API contract); v2 also sets ``item`` (helmet or vest).
+Three checkpoint formats are accepted: model v1 (PPE, No-PPE), model v2 (helmet, vest, no_helmet, no_vest) and
+model v3 (12 classes: helmet, vest, gloves, goggles, boots, mask, each worn or missing). All come out as ``PPE`` /
+``No-PPE`` detections (API contract); v2 and v3 also set ``item`` (which equipment the box is about).
 
 The checkpoint ``ppe_fasterrcnn_best.pth`` holds the weights, the class names, the model config (min / max size)
 and ``score_threshold``, the operating threshold chosen on val (docs/ppe-model.md). It is loaded once at startup.
@@ -24,11 +25,15 @@ log = logging.getLogger("ppe-service")
 CLASS_SCHEMES = {
     "v1": ["__background__", "PPE", "No-PPE"],
     "v2": ["__background__", "helmet", "vest", "no_helmet", "no_vest"],
+    "v3": ["__background__", "helmet", "vest", "no_helmet", "no_vest", "gloves", "no_gloves", "goggles", "no_goggles",
+           "boots", "no_boots", "mask", "no_mask"],
 }
 CLASS_TO_LABEL = {
     "PPE": ("PPE", None), "No-PPE": ("No-PPE", None),
     "helmet": ("PPE", "helmet"), "vest": ("PPE", "vest"),
     "no_helmet": ("No-PPE", "helmet"), "no_vest": ("No-PPE", "vest"),
+    **{i: ("PPE", i) for i in ("gloves", "goggles", "boots", "mask")},
+    **{f"no_{i}": ("No-PPE", i) for i in ("gloves", "goggles", "boots", "mask")},
 }
 EXPECTED_CLASSES = CLASS_SCHEMES["v1"]   # kept for callers of the v1 name
 
@@ -41,6 +46,20 @@ def _env_float(name: str) -> float | None:
 def _env_int(name: str) -> int | None:
     v = os.getenv(name, "").strip()
     return int(v) if v else None
+
+
+def _set_anchors(model, sizes, ratios) -> None:
+    """Rebuild the RPN anchors and its two 1x1 output layers as in training (checkpoint config ``anchor_sizes``)."""
+    import torch
+    from torchvision.models.detection.anchor_utils import AnchorGenerator
+
+    sizes = tuple(tuple(int(x) for x in s) for s in sizes)
+    ratios = tuple(float(r) for r in ratios)
+    model.rpn.anchor_generator = AnchorGenerator(sizes, (ratios,) * len(sizes))
+    n = len(sizes[0]) * len(ratios)
+    head = model.rpn.head
+    head.cls_logits = torch.nn.Conv2d(head.cls_logits.in_channels, n, 1)
+    head.bbox_pred = torch.nn.Conv2d(head.bbox_pred.in_channels, 4 * n, 1)
 
 
 @dataclass(frozen=True)
@@ -111,6 +130,8 @@ class PPEDetector:
         model = fasterrcnn_resnet50_fpn_v2(weights=None, weights_backbone=None, num_classes=len(classes),
                                            min_size=min_size, max_size=max_size,
                                            box_score_thresh=0.05)   # keep low scores, thresholds are applied later
+        if cfg.get("anchor_sizes"):   # model v3: anchors set in training (16 px on P2), see train_ppe.ipynb
+            _set_anchors(model, cfg["anchor_sizes"], cfg["anchor_ratios"])
         model.load_state_dict(ckpt["model_state"])
         model.eval().to(self.device)
         self.model = model
@@ -124,8 +145,15 @@ class PPEDetector:
 
     @property
     def has_items(self) -> bool:
-        """True for model v2: detections say whether they are about a helmet or a vest."""
-        return self.classes == CLASS_SCHEMES["v2"]
+        """True for models v2 / v3: detections say which item (helmet, vest, ...) they are about."""
+        return self.classes in (CLASS_SCHEMES["v2"], CLASS_SCHEMES["v3"])
+
+    @property
+    def items(self) -> tuple[str, ...]:
+        """Items the loaded model detects (empty for model v1 or without weights)."""
+        if not self.has_items:
+            return ()
+        return tuple(dict.fromkeys(CLASS_TO_LABEL[c][1] for c in self.classes[1:]))
 
     def detect(self, image_bytes: bytes, min_score: float = 0.05,
                run_model: bool = True) -> tuple[list[Detection], tuple[int, int]]:

@@ -146,3 +146,20 @@ def test_v1_detections_keep_the_v1_rule():
     """No item (2-class model): one PPE box is enough, whatever PPE_REQUIRED says."""
     cfg = AssociationConfig(ppe_threshold=0.3, no_ppe_threshold=0.3, min_ioa=0.5, required=("helmet", "vest"))
     assert associate([det("PPE", HEAD)], [P1], cfg)[0][0].status == "compliant"
+
+
+HANDS = (100, 220, 130, 250)
+
+
+def test_v3_missing_required_gloves_is_non_compliant():
+    cfg = AssociationConfig(ppe_threshold=0.3, no_ppe_threshold=0.3, min_ioa=0.5, required=("helmet", "gloves"))
+    res, _ = associate([item("PPE", "helmet", HEAD), item("No-PPE", "gloves", HANDS)], [P1], cfg)
+    assert res[0].status == "non_compliant"
+
+
+def test_v3_every_required_item_worn_is_compliant():
+    cfg = AssociationConfig(ppe_threshold=0.3, no_ppe_threshold=0.3, min_ioa=0.5,
+                            required=("helmet", "vest", "gloves"))
+    dets = [item("PPE", "helmet", HEAD), item("PPE", "vest", TORSO), item("PPE", "gloves", HANDS)]
+    assert associate(dets, [P1], cfg)[0][0].status == "compliant"
+    assert associate(dets[:2], [P1], cfg)[0][0].status == "to_verify"     # gloves not seen

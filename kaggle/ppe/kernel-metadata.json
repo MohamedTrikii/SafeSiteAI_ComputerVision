@@ -11,7 +11,9 @@
     "mtrikii/safesiteai-ppe-raw",
     "mtrikii/safesiteai-hardhat-raw",
     "mtrikii/safesiteai-ultralytics-ppe-raw",
-    "quocdatlam/ppe-unified-v1fix-v11"
+    "quocdatlam/ppe-unified-v1fix-v11",
+    "mtrikii/safesiteai-ppe102-raw",
+    "mtrikii/safesiteai-siabar-raw"
   ],
   "competition_sources": [],
   "kernel_sources": []

@@ -161,6 +161,13 @@ resized to 800 px (35,600 boxes), √(area) is 29 px at the 5th percentile, 80 p
 the ratio h/w is 0.88 / 1.25 / 1.92 (10th / median / 90th): the default sizes and ratios cover them. Only 6 % of the
 boxes are under 32 px, so smaller anchors (16 px) would change little and would no longer match the COCO-pretrained RPN.
 
+**Model v3 changes this.** Its new missing-item boxes are small: at 800 px (local prep with three of the sources,
+2026-12-15) the median √(area) is 25 px for `no_goggles` and 32 px for `no_mask`, and 73 % of `no_goggles`, 49 % of
+`no_mask` and 41 % of `no_gloves` boxes are under 32 px (helmet: 5 %). The v3 training therefore uses two sizes per
+level, (16, 32) on P2 up to (256, 512) on P6, × the same 3 ratios: 6 anchors per position. The pretrained RPN conv is
+kept and each new anchor's 1×1 output starts from the pretrained one of its ratio. The sizes are stored in the
+checkpoint (`config.anchor_sizes`), and ppe-service rebuilds the same anchors before loading the weights.
+
 **Deployment rule** (set before training): v2 replaces v1 in ppe-service only if, on the same test images, its merged
 No-PPE recall is at least v1's (0.878) and its precision is not lower.
 

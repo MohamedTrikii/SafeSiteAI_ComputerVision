@@ -9,9 +9,10 @@ Rule
    two overlap). A detection that matches no person is dropped (counted in ``unassigned``).
 3. Status per person (a missed No-PPE is worse than a false alarm, so No-PPE wins).
 
-   Model v2 (4 classes) tells which item each box is about (``item``: helmet or vest), so the required items count
-   (``AssociationConfig.required``, default helmet and vest):
-   * a missing required item (no_helmet, no_vest)      -> ``non_compliant``
+   Models v2 (4 classes: helmet, vest) and v3 (12 classes: helmet, vest, gloves, goggles, boots, mask) tell which
+   item each box is about (``item``), so the required items count (``AssociationConfig.required``, default helmet
+   and vest):
+   * a missing required item (e.g. no_helmet, no_vest) -> ``non_compliant``
    * every required item seen worn                     -> ``compliant``
    * otherwise (e.g. helmet seen, vest not visible)    -> ``to_verify``
 
@@ -30,8 +31,9 @@ from typing import Literal
 
 Label = Literal["PPE", "No-PPE"]
 Status = Literal["compliant", "non_compliant", "to_verify"]
-Item = Literal["helmet", "vest"]
-ITEMS: tuple[str, ...] = ("helmet", "vest")
+Item = Literal["helmet", "vest", "gloves", "goggles", "boots", "mask"]
+ITEMS: tuple[str, ...] = ("helmet", "vest", "gloves", "goggles", "boots", "mask")
+DEFAULT_REQUIRED: tuple[str, ...] = ("helmet", "vest")
 
 
 @dataclass(frozen=True)
@@ -39,7 +41,7 @@ class Detection:
     label: Label
     box: tuple[float, float, float, float]   # xmin, ymin, xmax, ymax in pixels
     score: float
-    item: Item | None = None                 # model v2 only: which PPE item the box is about
+    item: Item | None = None                 # models v2 / v3 only: which PPE item the box is about
 
 
 @dataclass(frozen=True)
@@ -47,7 +49,7 @@ class AssociationConfig:
     ppe_threshold: float = 0.30
     no_ppe_threshold: float = 0.30
     min_ioa: float = 0.5
-    required: tuple[str, ...] = ITEMS        # items a person must wear (model v2 only)
+    required: tuple[str, ...] = DEFAULT_REQUIRED   # items a person must wear (models v2 / v3 only)
 
 
 @dataclass
@@ -87,7 +89,7 @@ def assign(det: Detection, persons: list[tuple[int, tuple[float, float, float, f
     return best_id
 
 
-def status_of(dets: list[Detection], required: tuple[str, ...] = ITEMS) -> Status:
+def status_of(dets: list[Detection], required: tuple[str, ...] = DEFAULT_REQUIRED) -> Status:
     if any(d.item is not None for d in dets):
         if any(d.label == "No-PPE" and d.item in required for d in dets):
             return "non_compliant"
