@@ -1,10 +1,11 @@
 # PPE model: results and error analysis
 
-Owner: Mohamed Triki. Issues: P3 (#7, training), P4 (#8, evaluation), P16 (#17, model v2).
+Owner: Mohamed Triki. Issues: P3 (#7, training), P4 (#8, evaluation), P16 (#17, model v2), P17 (model v3).
 
 > **Current model: v2** (4 classes, trained 2026-12-15), see [Model v2: results](#model-v2-results). It passes the
 > deployment rule against v1 on the same test images (No-PPE recall 0.883 against 0.878, precision 0.698 against
-> 0.672) and tells which item is missing. The sections below, up to "Model v2", are model v1, kept for the comparison.
+> 0.672) and tells which item is missing. Model v3 (six items) has a first run, not deployed: see
+> [Model v3: first run](#model-v3-first-run). The sections below, up to "Model v2", are model v1, kept for the comparison.
 
 ## Summary (model v1)
 
@@ -219,3 +220,89 @@ because the input is 800 px. At `PPE_MIN_SIZE=640` the CPU time drops to 3.1 s w
 only, never vests, so its visible vests and bare torsos are trained as background. A missing helmet is reliable
 (0.939); a missing vest is not yet. Fix in the data, not the model: label vests on a sample of Hard Hat Workers images
 or drop vest training on that source.
+
+## Model v3: first run
+
+Task P17: 12 classes (helmet, vest, gloves, goggles, boots, mask, each worn or missing), trained with the federated
+loss (an image only teaches the classes its source labels).
+
+| | |
+|---|---|
+| Training | Kaggle notebook `mtrikii/safesiteai-ppe12-training` **version 1** (2026-12-18), Tesla T4, 78 min / epoch: 12 planned epochs did not fit in 10 h, so **6 epochs** with the cosine schedule stretched |
+| Data | 29,730 images, 6 sources: train 22,965, val 4,387, test 2,378 |
+| Checkpoint | epoch 6, the only one validated (val mAP@50 0.717, mAP@50:95 0.427) |
+| Test, 12 classes | mAP@50 **0.631**, mAP@50:95 **0.376** |
+| Inference, batch 1 | 232 ms on a T4, 4.7 s on Kaggle's 4 CPU cores |
+
+**Decision: v2 stays in ppe-service.** v3 finds missing vests better but missing helmets worse, after about half of
+the epochs v2 had.
+
+### Against v2, helmet and vest
+
+1,565 test images common to both runs. A class is counted only on the images whose source labels it, so the v2 figures
+differ from the ones above (Hard Hat Workers never labels vests). Computed by
+[`compare_models.py`](../kaggle/ppe/eval/compare_models.py), IoU 0.5.
+
+| Test | v2 | v3 |
+|---|---:|---:|
+| AP50 helmet / vest | 0.937 / 0.907 | 0.942 / 0.927 |
+| **AP50 no_helmet** | **0.909** | 0.883 |
+| **AP50 no_vest** | 0.616 | **0.714** |
+| *Single threshold* | 0.40 | 0.35 |
+| no_helmet recall / precision | **0.939** / 0.785 | 0.915 / 0.781 |
+| no_vest recall / precision | 0.665 / **0.669** | **0.828** / 0.568 |
+| missing helmet + vest, recall / precision | 0.883 / **0.765** | **0.897** / 0.730 |
+| *One threshold per class* | | |
+| no_helmet recall / precision | **0.934** / 0.809 | 0.910 / 0.805 |
+| no_vest recall / precision | 0.713 / 0.565 | **0.810 / 0.635** |
+| missing helmet + vest, recall / precision | 0.889 / 0.756 | 0.890 / **0.767** |
+
+* **One threshold per class**, chosen on val: best F2 for a missing item (recall counts more), best F1 for a worn one.
+  With it v3 reaches the deployment rule (recall 0.890 against 0.883 for v2 as deployed, precision 0.767 against
+  0.765), but by a margin too small to conclude, and it hides the loss on helmets: 117 missed instead of 80.
+* **The merged No-PPE precision of this run's `metrics.json` (0.263) is wrong.** It counted every `no_vest` prediction
+  on images where vests are not labelled as a false alarm (3,563 of them). The notebook now leaves them out: 0.731.
+  Nobody has checked how many of those predictions are right: look at a sample before using v3 on such scenes.
+
+### The six items
+
+Test, all images, one threshold per class chosen on val (every val image here, so `no_helmet` gets 0.50 and not 0.40
+as in the comparison above).
+
+| Missing item | AP50 | Recall | Precision | Boxes |
+|---|---:|---:|---:|---:|
+| no_helmet | 0.723 | 0.898 | 0.699 | 1,303 |
+| no_vest | 0.712 | 0.810 | 0.625 | 331 |
+| no_boots | 0.748 | 0.720 | 0.649 | 118 |
+| no_gloves | 0.454 | 0.557 | 0.280 | 571 |
+| no_mask | 0.384 | 0.583 | 0.133 | 211 |
+| no_goggles | 0.279 | 0.632 | 0.213 | 296 |
+
+Worn items, AP50: helmet 0.942, vest 0.924, boots 0.818, gloves 0.725, mask 0.629, goggles 0.237.
+
+**Gloves, goggles and masks are not usable for alerts**: 7 to 9 alerts in 10 are false on the test labels. `goggles`
+also drops from 0.581 on val to 0.237 on test. Both come mostly from the data, see below.
+
+### Data errors found after this run
+
+PPE-Unified source C (9,335 images, a third of the data) is itself a merge of single-item sets: the file-name families
+`c_PP`, `c_img`, `c_nglov` label gloves only, `c_helmet`, `c_N` heads only, `c_mask-wearing` masks only, `c_packing`,
+`c_kp` goggles only. The prep treated it as one group that labels everything, with two effects:
+
+1. **Unlabelled items learned as background**: a bare head in a gloves image taught the model that it is nothing.
+   On the test images of source C, 361 of the 427 `no_helmet` false alarms and 558 of the 653 `no_mask` ones are on images
+   that do not label the item. Models v1 and v2 never saw these images.
+2. **Unusable goggles labels**: `c_packing` and `c_kp` are low-resolution CCTV crops. In the first, worn and missing
+   cannot be told apart by eye; the second labels ordinary glasses as goggles. v3 found 4 % of the test goggles of source C,
+   against 93 % on Construction-PPE.
+
+Fixed in `prepare_ppe_data.ipynb`: one annotation group per file-name family, a class counts as labelled only if it is
+on at least 5 % of the group's images, and `c_packing` / `c_kp` (3,180 images, goggles boxes only) are left out. The
+helmet and vest images are the same, so the comparison with v1 and v2 still holds. The gloves, goggles, mask and
+12-class figures of run 1 are not comparable with those of the next run.
+
+### Next run
+
+12 epochs with the full cosine schedule, in two Kaggle sessions (`FIT_ONE_SESSION = False`, then `RESUME_FROM`), about
+14 h of training on a T4, on the corrected data. Run 1 cannot tell whether the loss on `no_helmet` came from the labels
+or from too few epochs; run 2 changes both.

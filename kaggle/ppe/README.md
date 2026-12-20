@@ -172,8 +172,10 @@ Outputs:
 * `predictions.pt`: raw val / test predictions, for the P4 error analysis without a GPU.
 * `loss_curves.png`, `map_curves.png`, `samples/`.
 
-**Time budget.** After the first epoch the notebook checks that `NUM_EPOCHS` fit in `TIME_BUDGET_H` (9 h); if not,
-it trains fewer epochs and stretches the cosine learning-rate schedule over them, so the rate still decays fully.
+**Time budget.** Training stops at `TIME_BUDGET_H` (10 h). The 12 epochs of v3 (78 min each) need **two sessions**:
+with `FIT_ONE_SESSION = False` the learning-rate schedule stays planned over `NUM_EPOCHS`, the first session prints
+`NOT FINISHED`, and the second one resumes it (below). Only the second session's model and metrics are final. With
+`FIT_ONE_SESSION = True` the notebook trains fewer epochs and stretches the schedule over them.
 
 **Resume a stopped run.** Add the stopped version's output as an input of the notebook (Add Input > Your Work >
 `safesiteai-ppe12-training`, that version), set `RESUME_FROM` in the top cell to its `last.pth` (for example
@@ -183,6 +185,9 @@ Set it back to `None` for a new run.
 
 Note the Kaggle notebook version and the dataset version (`DATASET_VERSION`) in the PR. Do not open the notebook's
 `/edit` page during a run: it starts an interactive GPU session that takes the GPU.
+
+**Compare two models** on the same images and labelled classes, with one threshold per class chosen on val (CPU):
+`py kaggle/ppe/eval/compare_models.py ../kaggle-out/train-v4 ../kaggle-out/train-v5`.
 
 ## 7. Error analysis (P4)
 
