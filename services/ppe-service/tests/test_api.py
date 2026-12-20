@@ -137,3 +137,20 @@ def test_item_checkpoint_loads_and_keeps_the_contract(monkeypatch, tmp_path, sch
         r = post(c)
         assert r.status_code == 200
         PPEDetectResponse.model_validate(r.json())
+
+
+def test_checkpoint_class_thresholds_are_used_unless_overridden(monkeypatch, tmp_path):
+    import main
+
+    class FakeDetector(main.PPEDetector):
+        def __init__(self, weights):
+            super().__init__(weights)
+            self.score_thresholds = {"helmet": 0.8, "no_helmet": 0.4, "no_vest": 0.5}
+
+    monkeypatch.setattr(main, "PPEDetector", FakeDetector)
+    monkeypatch.setenv("PPE_WEIGHTS", str(tmp_path / "missing.pth"))
+    cfg = main.load_state()["assoc"]
+    assert cfg.threshold("No-PPE", "vest") == 0.5 and cfg.threshold("PPE", "helmet") == 0.8
+    monkeypatch.setenv("NO_PPE_SCORE_THRESHOLD", "0.2")
+    cfg = main.load_state()["assoc"]
+    assert cfg.threshold("No-PPE", "vest") == 0.2 and cfg.threshold("PPE", "helmet") == 0.8

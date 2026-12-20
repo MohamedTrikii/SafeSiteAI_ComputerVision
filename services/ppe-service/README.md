@@ -21,7 +21,8 @@ Contracts and examples: [docs/api-contracts.md](../../docs/api-contracts.md). Sw
    (`/app/weights` in Docker, mounted, git-ignored), with `torch.load(weights_only=True)`.
 2. **Association** ([`association.py`](association.py), no torch):
    * boxes under their class threshold are ignored (default: the checkpoint's `score_threshold`, chosen on val for
-     No-PPE recall ≥ 0.90: **0.40** for model v2, 0.30 for v1);
+     No-PPE recall ≥ 0.90: **0.40** for model v2, 0.30 for v1; or `score_thresholds`, one per class, when the
+     checkpoint has them);
    * each box goes to the person box that covers the largest share of it (IoA ≥ 0.5); ties go to the person that
      contains the box centre, then to the smaller person box (the closer person); boxes outside every person are
      dropped and logged;
@@ -43,6 +44,7 @@ Contracts and examples: [docs/api-contracts.md](../../docs/api-contracts.md). Sw
 | `PPE_WEIGHTS` | `weights/ppe_fasterrcnn_best.pth` | checkpoint path |
 | `PPE_SCORE_THRESHOLD` | checkpoint `score_threshold` (v2: 0.40) | min score of a PPE box |
 | `NO_PPE_SCORE_THRESHOLD` | checkpoint `score_threshold` (v2: 0.40) | min score of a No-PPE box (lower = fewer missed alerts, more false ones) |
+| | | setting one of these two replaces the checkpoint's per-class thresholds for that label |
 | `PPE_ASSOC_MIN_IOA` | 0.5 | min share of a box inside a person box |
 | `PPE_REQUIRED` | `helmet,vest` | items a person must wear; model v2 only (`helmet`, `vest` or `helmet,vest`) |
 | `PPE_DEVICE` | `auto` | `auto`, `cpu` or `cuda` |

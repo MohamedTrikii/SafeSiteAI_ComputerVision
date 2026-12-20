@@ -5,7 +5,8 @@ model v3 (12 classes: helmet, vest, gloves, goggles, boots, mask, each worn or m
 ``No-PPE`` detections (API contract); v2 and v3 also set ``item`` (which equipment the box is about).
 
 The checkpoint ``ppe_fasterrcnn_best.pth`` holds the weights, the class names, the model config (min / max size)
-and ``score_threshold``, the operating threshold chosen on val (docs/ppe-model.md). It is loaded once at startup.
+and ``score_threshold``, the operating threshold chosen on val (docs/ppe-model.md), optionally ``score_thresholds``,
+one threshold per class. It is loaded once at startup.
 torch is imported lazily so that the association rule and the degraded mode work without it.
 """
 
@@ -87,6 +88,7 @@ class PPEDetector:
         self.model = None
         self.device = None
         self.score_threshold = 0.30
+        self.score_thresholds: dict[str, float] = {}   # class name -> threshold, when the checkpoint has them
         self.classes: list[str] = CLASS_SCHEMES["v1"]
         self.info = DetectorInfo(weights=str(self.weights), loaded=False)
         if not self.weights.is_file():
@@ -136,6 +138,7 @@ class PPEDetector:
         model.eval().to(self.device)
         self.model = model
         self.score_threshold = float(ckpt.get("score_threshold", 0.30))
+        self.score_thresholds = {c: float(t) for c, t in (ckpt.get("score_thresholds") or {}).items()}
         self.info = DetectorInfo(weights=str(self.weights), loaded=True, device=str(self.device),
                                  score_threshold=self.score_threshold, min_size=min_size, max_size=max_size,
                                  epoch=ckpt.get("epoch"), classes=tuple(self.classes[1:]))

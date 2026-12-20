@@ -163,3 +163,13 @@ def test_v3_every_required_item_worn_is_compliant():
     dets = [item("PPE", "helmet", HEAD), item("PPE", "vest", TORSO), item("PPE", "gloves", HANDS)]
     assert associate(dets, [P1], cfg)[0][0].status == "compliant"
     assert associate(dets[:2], [P1], cfg)[0][0].status == "to_verify"     # gloves not seen
+
+
+def test_threshold_per_item_falls_back_to_the_label_threshold():
+    cfg = AssociationConfig(ppe_threshold=0.3, no_ppe_threshold=0.3, item_thresholds={("No-PPE", "vest"): 0.6})
+    box = (120.0, 100.0, 180.0, 150.0)
+    vest, helmet = (Detection("No-PPE", box, 0.5, item=i) for i in ("vest", "helmet"))
+    assert associate([vest], [P1], cfg)[0][0].detections == []
+    assert associate([helmet], [P1], cfg)[0][0].status == "non_compliant"
+    assert cfg.min_threshold == 0.3
+    assert AssociationConfig(item_thresholds={("No-PPE", "vest"): 0.15}).min_threshold == 0.15

@@ -27,7 +27,7 @@ The API labels stay ``PPE`` / ``No-PPE`` for both models (contract unchanged).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Literal, Mapping
 
 Label = Literal["PPE", "No-PPE"]
 Status = Literal["compliant", "non_compliant", "to_verify"]
@@ -50,6 +50,16 @@ class AssociationConfig:
     no_ppe_threshold: float = 0.30
     min_ioa: float = 0.5
     required: tuple[str, ...] = DEFAULT_REQUIRED   # items a person must wear (models v2 / v3 only)
+    # (label, item) -> threshold, for checkpoints with one threshold per class; the others use the two above
+    item_thresholds: Mapping[tuple[str, str | None], float] = field(default_factory=dict)
+
+    def threshold(self, label: str, item: str | None = None) -> float:
+        default = self.no_ppe_threshold if label == "No-PPE" else self.ppe_threshold
+        return self.item_thresholds.get((label, item), default)
+
+    @property
+    def min_threshold(self) -> float:
+        return min(self.ppe_threshold, self.no_ppe_threshold, *self.item_thresholds.values())
 
 
 @dataclass
@@ -108,8 +118,7 @@ def associate(detections: list[Detection], persons: list[tuple[int, tuple[float,
     per_person: dict[int, list[Detection]] = {pid: [] for pid, _ in persons}
     unassigned = 0
     for d in sorted(detections, key=lambda d: -d.score):
-        thr = cfg.no_ppe_threshold if d.label == "No-PPE" else cfg.ppe_threshold
-        if d.score < thr:
+        if d.score < cfg.threshold(d.label, d.item):
             continue
         pid = assign(d, persons, cfg.min_ioa)
         if pid is None:
