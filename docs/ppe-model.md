@@ -5,11 +5,12 @@ Owner: Mohamed Triki. Issues: P3 (#7, training), P4 (#8, evaluation), P16 (#17, 
 > **Current model: v2** (4 classes, trained 2026-12-15), see [Model v2: results](#model-v2-results). It passes the
 > deployment rule against v1 on the same test images (No-PPE recall 0.883 against 0.878, precision 0.698 against
 > 0.672) and tells which item is missing. Model v3 (six items) is fully trained but not deployed: it misses more bare heads
-> than v2, see [Model v3: run 2](#model-v3-run-2). The sections below, up to "Model v2", are model v1, kept for the comparison.
+> than v2, see [Model v3: run 2](#model-v3-run-2). Model v4 (4 classes, trained like v3) does not pass the rule either: 28 more
+> bare heads missed, see [Model v4: results](#model-v4-results). The sections below, up to "Model v2", are model v1, kept for the comparison.
 
-## Overview: three models, four training runs
+## Overview: four models, five training runs
 
-Decision of 2026-12-20: **v2 stays the production model** (ppe-service). v3 is kept as the six-item model for demos
+Decisions of 2026-12-20 and 2026-12-21: **v2 stays the production model** (ppe-service), v4 does not replace it. v3 is kept as the six-item model for demos
 and as the base of the next version. Details and per-class tables are in the sections that follow.
 
 ### What was trained
@@ -20,6 +21,7 @@ and as the base of the next version. Details and per-class tables are in the sec
 | v2 | `safesiteai-ppe4-training` v2 | 4: helmet, vest, each worn / missing | 14,432, 4 (same split as v1) | 11, 7 h | **in production** |
 | v3 run 1 | `safesiteai-ppe12-training` v1 | 12: six items, worn / missing | 29,730, 6 | 6 of 12 (time limit), about 8 h | stopped short; revealed label errors |
 | v3 run 2 | `safesiteai-ppe12-training` v2 + `-s2` | 12 | 26,550, 6 (labels fixed) | 12, 15.1 h in two sessions | complete, not deployed |
+| v4 | `safesiteai-ppe-v4-training` v1 | 4, as v2 | 14,429, 4 (v3 data, without ppe102 / siabar) | 12, 6.7 h | complete, not deployed (bare heads) |
 
 ### What each version changed, and why
 
@@ -34,23 +36,24 @@ and as the base of the next version. Details and per-class tables are in the sec
 | v3 | smaller anchors (16 px on P2), camera-style augmentation | the new items are small: 73 % of missing goggles are under 32 px |
 | v3 run 2 | one annotation group per file family of PPE-Unified source C, 3,180 unusable goggles images removed | run 1 learned unlabelled bare heads and hands as background; goggles found on 4 % of source C test images |
 | v3 run 2 | 12 epochs over two sessions (`RESUME_FROM`) | run 1 fitted only 6 epochs in Kaggle's time limit |
+| v4 | back to v2's 4 classes, sources and anchors; v3's federated loss, fixed labels and camera augmentation | v3 missed more bare heads than v2; ppe102 holds 56 % of its train `no_helmet` boxes, drawn on hair only |
 
 ### Results on the same test images
 
 Missing items (the alerts), IoU 0.5, each model at its own threshold chosen on val. v1 → v2: 1,566 test images, classes
-merged into No-PPE. v2 → v3: 1,565 common test images, each class counted only where its source labels it.
+merged into No-PPE. v2 → v3 / v4: 1,565 common test images, each class counted only where its source labels it.
 
-| Test | v1 | v2 | v3 run 1 | v3 run 2 |
-|---|---:|---:|---:|---:|
-| Missing helmet or vest, recall (v1 → v2 scope) | 0.878 | **0.883** | | |
-| Missing helmet or vest, precision (v1 → v2 scope) | 0.672 | **0.698** | | |
-| Missing helmet or vest, recall (v2 → v3 scope) | | 0.883 | **0.897** | 0.889 |
-| Missing helmet or vest, precision (v2 → v3 scope) | | **0.765** | 0.730 | **0.765** |
-| Bare head (`no_helmet`), recall | | **0.939** | 0.915 | 0.910 |
-| Missing vest (`no_vest`), recall | | 0.665 | **0.828** | 0.804 |
-| AP50 `no_helmet` / `no_vest` | | **0.909** / 0.616 | 0.883 / **0.714** | 0.888 / 0.696 |
-| Test mAP@50, all classes of the model | 0.890 (2 cl.) | 0.824 (4 cl.) | 0.631 (12 cl.) | 0.759 (12 cl.) |
-| Inference per image, T4 / 4 CPU cores at 800 px | 157 ms / 3.4 s (640 px) | 259 ms / 4.4 s | 232 ms / 4.7 s | 248 ms / 4.6 s |
+| Test | v1 | v2 | v3 run 1 | v3 run 2 | v4 |
+|---|---:|---:|---:|---:|---:|
+| Missing helmet or vest, recall (v1 → v2 scope) | 0.878 | **0.883** | | | |
+| Missing helmet or vest, precision (v1 → v2 scope) | 0.672 | **0.698** | | | |
+| Missing helmet or vest, recall (v2 → v3 scope) | | 0.883 | **0.897** | 0.889 | 0.890 |
+| Missing helmet or vest, precision (v2 → v3 scope) | | 0.765 | 0.730 | 0.765 | **0.791** |
+| Bare head (`no_helmet`), recall | | **0.939** | 0.915 | 0.910 | 0.917 |
+| Missing vest (`no_vest`), recall | | 0.665 | **0.828** | 0.804 | 0.782 |
+| AP50 `no_helmet` / `no_vest` | | **0.909** / 0.616 | 0.883 / **0.714** | 0.888 / 0.696 | 0.903 / 0.700 |
+| Test mAP@50, all classes of the model | 0.890 (2 cl.) | 0.824 (4 cl.) | 0.631 (12 cl.) | 0.759 (12 cl.) | **0.870** (4 cl.) |
+| Inference per image, T4 / 4 CPU cores at 800 px | 157 ms / 3.4 s (640 px) | 259 ms / 4.4 s | 232 ms / 4.7 s | 248 ms / 4.6 s | 230 ms / 4.3 s |
 
 v3 run 2, other missing items (all test images, one threshold per class): boots recall 0.70 / precision 0.85, gloves
 0.76 / 0.64, goggles 0.80 / 0.44, mask 0.57 / 0.16.
@@ -63,6 +66,7 @@ v3 run 2, other missing items (all test images, one threshold per class): boots 
 | **v2** | **bare heads**: 94 % found, 80 missed out of 1,303; best precision on helmet + vest (0.765, tied with v3 run 2) | missing vests: only 2 in 3 found |
 | v3 run 1 | most missing helmet + vest found (0.897) | lowest precision (0.730); data errors on 4 items |
 | v3 run 2 | **missing vests** (80 % found), worn helmet / vest AP50 (0.943 / 0.932), **boots and gloves** | 37 more bare heads missed than v2; masks and goggles not usable for alerts |
+| v4 | **fewest false alarms** (precision 0.791), worn helmet / vest AP50 (0.946 / 0.932), test mAP@50 0.870 | 28 more bare heads missed than v2, 15 of them on the UC-PPE source |
 
 ### Decision and next steps
 
@@ -74,6 +78,10 @@ v3 run 2, other missing items (all test images, one threshold per class): boots 
   ppe102 source** ([Model v4: plan](#model-v4-plan), cause in [Why v3 misses more bare heads](#why-v3-misses-more-bare-heads)): v2's classes and
   `no_helmet` performance, with the federated loss and the corrected labels that gave v3 its `no_vest` gain. Its
   deployment rule is the same: not lower than v2 on recall nor on precision, and no loss on `no_helmet`.
+* **Update 2026-12-21: v4 does not pass that rule.** It beats v2 on precision (0.791 against 0.765) and missing vests,
+  with the same overall recall, but finds 0.917 of bare heads (v2 0.939, limit 0.929); no threshold chosen on val closes
+  the gap. Removing ppe102 recovered part of the loss (108 missed against 117 for v3 run 2, 80 for v2), not all of it.
+  See [Model v4: results](#model-v4-results).
 
 ## Summary (model v1)
 
@@ -478,3 +486,49 @@ images without a helmet or vest box are dropped, the 4 classes and the default a
 **Deployment rule** (set before training): v4 replaces v2 only if, on the same 1,565 test images
 ([`compare_models.py`](../kaggle/ppe/eval/compare_models.py)), its missing helmet + vest recall and precision are both
 at least v2's (0.883 / 0.765) **and** its `no_helmet` recall is at least v2's (0.939) minus 0.01.
+
+## Model v4: results
+
+Kaggle kernel `mtrikii/safesiteai-ppe-v4-training` version 1, Tesla T4, 12 epochs in one session (31 min each, 6.5 h of
+training), 9,997 train / 2,867 val / 1,565 test images. Local copy of the output: `kaggle-out/train-v8` (without `last.pth`).
+
+| | |
+|---|---|
+| Checkpoint | epoch **8** (val mAP@50 0.880); validation flat from epoch 8 (0.876–0.880), mAP@50:95 still rising slightly (0.555 → 0.566) |
+| Test, 4 classes | mAP@50 **0.870**, mAP@50:95 **0.523** (v2: 0.824 / 0.501) |
+| Operating threshold | 0.50, chosen on val (highest threshold keeping val missing-item recall ≥ 0.90) |
+| Curves | [training losses](img/ppe/model-v4-loss-curves.png), [validation mAP](img/ppe/model-v4-map-curves.png) |
+
+![Validation mAP per epoch, model v4](img/ppe/model-v4-map-curves.png)
+
+### Against v2 (same 1,565 test images, each class where its source labels it)
+
+| Class, test | v2 (threshold 0.40) | v4 (threshold 0.50) |
+|---|---|---|
+| helmet | P 0.841 R 0.953, AP50 0.937 | P 0.837 R **0.956**, AP50 **0.946** |
+| vest | P 0.854 R 0.898, AP50 0.907 | P 0.857 R **0.920**, AP50 **0.932** |
+| `no_helmet` | P 0.785 R **0.939** (80 missed), AP50 **0.909** | P **0.839** R 0.917 (108 missed), AP50 0.903 |
+| `no_vest` | P **0.669** R 0.665, AP50 0.616 | P 0.626 R **0.782**, AP50 **0.700** |
+| **Missing helmet or vest** | P 0.765 R 0.883 | P **0.791** R **0.890** |
+
+With one threshold per class chosen on val, v4 reaches P 0.763 R 0.896 and `no_helmet` recall 0.920: still below the
+rule. Lowering only the `no_helmet` threshold does not help either: at 0.15 its test recall is 0.930 (the limit is
+0.929), but missing-item precision falls to 0.686.
+
+**Verdict: v4 does not replace v2** (rule set before training: `no_helmet` recall ≥ 0.929). It is the better model
+on every other figure: 3 points more precision on alerts (60 fewer false alarms), 111 → 72 missed vests out of 331.
+
+### Where v4 misses bare heads (test, `no_helmet`, each model at its threshold)
+
+| Source | Boxes | v2 recall (missed) | v4 recall (missed) | v2 / v4 false alarms |
+|---|---:|---:|---:|---:|
+| Hard Hat Workers (hhw) | 725 | 0.974 (19) | 0.971 (21) | 119 / 103 |
+| PPE-Unified (ppeu) | 409 | 0.946 (22) | 0.929 (29) | 129 / 91 |
+| UC-PPE (ucppe) | 128 | **0.820 (23)** | **0.703 (38)** | 62 / 19 |
+| Construction Site Safety (css) | 41 | 0.610 (16) | 0.512 (20) | 25 / 16 |
+
+The loss is concentrated on UC-PPE (15 of the 28 extra misses), where v4 also raises a third of v2's false alarms: v4
+scores bare heads of that source lower overall, it does not simply miss hard cases. On Hard Hat Workers, the bulk of
+the test set, both models are equal. Not checked yet: which UC-PPE images are concerned (`fn_*` grids of the
+`no_helmet` class), and whether UC-PPE labels every bare head (if not, the federated loss and v2's training treat its
+unlabelled heads differently).
