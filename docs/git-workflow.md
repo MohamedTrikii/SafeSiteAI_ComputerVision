@@ -4,7 +4,7 @@
 
 | Branch | Owner | Scope |
 |---|---|---|
-| `main` | everyone, via PR from `develop` only | finished modules only: receives `develop` at the end of each module |
+| `main` | each member for their module, via PR from `develop` only | finished modules only, one numbered step each |
 | `develop` | everyone, via PR | the working branch: every feature PR targets it |
 | `feature/ppe` | Mohamed Triki | `services/ppe-service/`, `kaggle/ppe/` |
 | `feature/vehicle` | Ibrahim Ben Abdallah | `services/vehicle-service/`, `kaggle/vehicle/` |
@@ -15,14 +15,19 @@ One branch per member. Innovation tasks get a short-lived branch (`feature/fire`
 
 `main` is protected: pull request required, 1 approval, no direct push.
 
-Flow (since 2026-12-21):
+Flow (since 2026-12-21), three levels:
 
 ```
-feature/<module>  --PR-->  develop  --PR at the end of a module-->  main
+your branch (feature/<module>)  --PR at the end of each issue-->  develop  --PR "Étape N" at the end of the module-->  main
 ```
 
-* Every pull request targets **`develop`**, never `main`.
-* When a module is finished (tested, `docker compose up` works), its owner opens a PR **`develop` → `main`**.
+1. **Your branch**: all your work (tasks, changes, additions) is committed on your own branch, one commit per
+   coherent change ([commits](#commits)).
+2. **`develop`**: at the end of **each issue**, you open a PR from your branch to `develop` (`Closes #N`). Every PR
+   targets `develop`, never `main`.
+3. **`main`**: at the end of **your module** (all its issues merged into `develop`, tested, `docker compose up` works),
+   **you** open the PR `develop` → `main` titled `Étape N — <module>` ([Steps on main](#steps-on-main)). Each member
+   brings their own module to `main`.
 * `main` was reset to the initial skeleton (commit `1ebdde2`) on 2026-12-21; all earlier work is in `develop`. The
   previous `main` is kept as the tag `backup/main-2026-12-21`.
 * `develop` is the **default branch** on GitHub: new PRs target it, and `Closes #N` closes the issue when the PR is
