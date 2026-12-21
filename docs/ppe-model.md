@@ -527,8 +527,25 @@ on every other figure: 3 points more precision on alerts (60 fewer false alarms)
 | UC-PPE (ucppe) | 128 | **0.820 (23)** | **0.703 (38)** | 62 / 19 |
 | Construction Site Safety (css) | 41 | 0.610 (16) | 0.512 (20) | 25 / 16 |
 
-The loss is concentrated on UC-PPE (15 of the 28 extra misses), where v4 also raises a third of v2's false alarms: v4
-scores bare heads of that source lower overall, it does not simply miss hard cases. On Hard Hat Workers, the bulk of
-the test set, both models are equal. Not checked yet: which UC-PPE images are concerned (`fn_*` grids of the
-`no_helmet` class), and whether UC-PPE labels every bare head (if not, the federated loss and v2's training treat its
-unlabelled heads differently).
+The loss is concentrated on UC-PPE (15 of the 28 extra misses). It is not a data difference: v2 and v4 train on the
+same UC-PPE images (990), and UC-PPE labels all four classes. It is a **size** effect: 16 of the 17 UC-PPE bare heads
+that v2 finds and v4 misses are under 32 px, in large photos (heads of 10–30 px in a 1,600–2,000 px image, so
+5–15 px at the 800 px input). Several are detected, with a score up to 0.91, but the box is too far off (IoU < 0.5).
+
+`no_helmet` recall by box size (in original pixels), v2 → v4:
+
+| Source, split | < 16 px | 16–32 px | 32–64 px | ≥ 64 px |
+|---|---|---|---|---|
+| UC-PPE, test | 0.65 → **0.31** (26 boxes) | 0.70 → 0.57 (37) | 0.83 → 0.75 (12) | 0.98 → 0.98 (53) |
+| UC-PPE, val | 0.28 → **0.00** (29) | 0.56 → 0.41 (32) | 0.92 → 0.77 (13) | 0.93 → 0.91 (54) |
+| css, test | 0.23 → 0.08 (13) | 0.50 → 0.50 (6) | 0.83 → 0.67 (6) | 0.88 → 0.81 (16) |
+| Hard Hat Workers, test | 0.94 → 0.94 (17) | 0.97 → 0.96 (337) | 0.98 → 0.98 (327) | 0.98 → 0.98 (44) |
+
+Hard Hat Workers images are small (416 px) and enlarged to 800 px, so their small heads are not tiny for the model:
+both models are equal there. The loss appears only where heads are a few pixels wide at the model input.
+
+**Most likely cause: the camera augmentation** (`CAMERA_AUG`: blur, sensor noise, JPEG quality 30–80), new in v4
+compared with v2. It erases the few pixels of a tiny head while keeping its box as a target, which teaches the model
+that such blurred spots can be bare heads or background alike. v4 also changed two other things (federated loss,
+fixed PPE-Unified labels), which act on PPE-Unified, not on UC-PPE: they are less likely causes. Only a run with
+`CAMERA_AUG` off, all else equal, can confirm it (about 6.5 h of T4).
