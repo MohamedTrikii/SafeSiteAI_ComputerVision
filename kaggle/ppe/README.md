@@ -57,6 +57,22 @@ for the Roboflow key, which fails on some accounts.
 | Hard Hat Workers v10 (`hhw`) | `mtrikii/safesiteai-hardhat-raw` | COCO | Public Domain |
 | Ultralytics Construction-PPE (`ucppe`) | `mtrikii/safesiteai-ultralytics-ppe-raw` | YOLO | CC BY 4.0 |
 | PPE-Unified v1.1 (`ppeu`), folder `v1.1/` | `quocdatlam/ppe-unified-v1fix-v11` (public, attached as is) | YOLO | CC BY 4.0 |
+| Field reviews (`field`, optional, train only) | `mtrikii/safesiteai-field-reviews` | COCO | own data |
+
+**Field reviews** (P15, #29, CRISP-DM phase 6 back to phases 2-3): alerts judged in the HSE console, exported by
+alert-service (`GET /v1/export`, see [services/alert-service/README.md](../../services/alert-service/README.md)).
+Confirmed alerts give `no_<item>` boxes, false alarms "PPE worn" give `<item>` boxes (the model's errors). Faces
+are pixelated and only the reviewed items are labelled (file name prefix = annotation group). Never committed:
+
+```bash
+mkdir -p ../kaggle-data/safesiteai-field-reviews && cd ../kaggle-data/safesiteai-field-reviews
+curl -o field.zip "http://<console host>:8007/v1/export" && unzip -o field.zip && rm field.zip
+# add dataset-metadata.json (id mtrikii/safesiteai-field-reviews, private), then from the repo:
+bash scripts/kaggle.sh publish ../kaggle-data/safesiteai-field-reviews
+```
+
+Add `mtrikii/safesiteai-field-reviews` to `dataset_sources` of the prep kernel: all its images go to train, so
+val / test stay those of v1-v4 and the models stay comparable.
 
 To add or refresh a Roboflow source, on your machine (key in the git-ignored `.env` at the repo root,
 `ROBOFLOW_API_KEY=...`):

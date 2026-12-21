@@ -314,7 +314,8 @@ All times are ISO 8601 **with a time zone**. Ids are strings chosen by the servi
 | `POST /v1/alerts/{alert_id}/close` | | `Alert` (`confirmed` → `closed`) |
 | `GET /v1/stats` | query: `since` (date), `camera_id` | `ZoneDayStats[]`: daily counters per zone (compliance rate) |
 | `GET /v1/alerts/{alert_id}/history` | | audit trail: `[{"at", "from_status", "to_status", "by", "note"}]`, oldest first |
-| `GET /v1/alerts/{alert_id}/snapshot.jpg`, `/crop.jpg` | | JPEG |
+| `GET /v1/alerts/{alert_id}/snapshot.jpg`, `/crop.jpg` | | JPEG (404 once deleted after the retention period) |
+| `GET /v1/export` | query: `since`, `until` (times), `camera_id` | zip: reviewed missing-PPE alerts as COCO training data (below) |
 
 **Internal routes** (camera-worker only, header `X-Worker-Token` = the shared `WORKER_TOKEN`; 401 if wrong, 403 if
 the service has no token):
@@ -327,6 +328,22 @@ the service has no token):
 camera-worker (8009) serves only `GET /health`, `GET /v1/status` (state of each camera loop) and
 `GET /v1/cameras/{camera_id}/frame.jpg` (newest analysed frame: background of the console's zone editor, 404 before
 the first analysis).
+
+**Export for retraining** (`GET /v1/export`, P15 #29): the layout of a Roboflow COCO export, read by
+`kaggle/ppe/prepare_ppe_data.ipynb` as the source `field`:
+
+```
+train/_annotations.coco.json   categories 1-12 = helmet, vest, no_helmet, no_vest, gloves, no_gloves, goggles,
+                               no_goggles, boots, no_boots, mask, no_mask; bbox = [x, y, width, height] in pixels;
+                               each image also carries alert_id, camera_id, confirmed_at, missing, verdict, reason
+train/<items>__<alert id>.jpg  the frame at its size, grey except the person (box + 25 %), faces pixelated
+manifest.json                  every reviewed alert: exported or not, and why
+```
+
+Labels come from the decision: `true_violation` → the model's No-PPE box of each missing item becomes
+`no_<item>`; `false_alarm` with reason `ppe_worn` → the same box becomes `<item>` (hard negative). Other false-alarm
+reasons, alerts without a training image and mask / goggles alerts (worn on the face) are listed in the manifest only.
+Response header `X-Export-Images`: number of images.
 
 A status change not allowed by `ALERT_TRANSITIONS` returns **409**. A camera `url` holding credentials is returned
 masked (`rtsp://***@10.0.0.5/stream1`): it is never sent back in clear.

@@ -65,6 +65,7 @@ services:
       CONFIRM_N: "5"
       COOLDOWN_S: "600"
       SITE_TZ: Africa/Tunis
+      RETENTION_DAYS: "90"     # evidence of finished alerts deleted after 90 days (P15, #29)
       WORKER_TOKEN: ${WORKER_TOKEN:-change-me-on-site}   # shared with camera-worker; set your own in .env
     volumes:
       - ./services/alert-service/data:/app/data   # SQLite + evidence images, never committed
