@@ -5,7 +5,7 @@ Owner: Mohamed Triki. Two Kaggle notebooks:
 | Folder | Notebook | Kernel | Issues |
 |---|---|---|---|
 | `kaggle/ppe/` | [`prepare_ppe_data.ipynb`](prepare_ppe_data.ipynb) | `mtrikii/safesiteai-ppe-data-prep` (CPU, internet on) | P1, P2 |
-| `kaggle/ppe/train/` | [`train_ppe.ipynb`](train/train_ppe.ipynb) | `mtrikii/safesiteai-ppe-v4-training` (GPU, model v4); v3: `mtrikii/safesiteai-ppe12-training` (+ `-s2`); v2: `mtrikii/safesiteai-ppe4-training` | P3, P4, P16, P17 |
+| `kaggle/ppe/train/` | [`train_ppe.ipynb`](train/train_ppe.ipynb) | `mtrikii/safesiteai-ppe-v4b-training` (GPU, model v4b); v4: `mtrikii/safesiteai-ppe-v4-training`; v3: `mtrikii/safesiteai-ppe12-training` (+ `-s2`); v2: `mtrikii/safesiteai-ppe4-training` | P3, P4, P16, P17 |
 
 The data notebook merges 4 commercially usable sources. `CLASS_SCHEME` picks the classes:
 
@@ -154,14 +154,14 @@ the training kernel). Run it again after a change of scheme: `py -m kaggle kerne
 
 ```bash
 py -m kaggle kernels push -p kaggle/ppe/train --accelerator NvidiaTeslaT4   # T4: fast mixed precision, 7 to 10 h
-py -m kaggle kernels status mtrikii/safesiteai-ppe-v4-training
-py -m kaggle kernels output mtrikii/safesiteai-ppe-v4-training -p ../kaggle-out/train-v8 --file-pattern '^(?!last\.pth)'
+py -m kaggle kernels status mtrikii/safesiteai-ppe-v4b-training
+py -m kaggle kernels output mtrikii/safesiteai-ppe-v4b-training -p ../kaggle-out/train-v9 --file-pattern '^(?!last\.pth)'
 ```
 
 `train_ppe.ipynb` takes its classes from the attached dataset (`DATASET_SLUG`), so the same notebook trains v1
 (`safesiteai-ppe-data`), v2 (`safesiteai-ppe4-data`) or v3 (`safesiteai-ppe12-data`). Model v4 reads the v3 data and keeps only
 `KEEP_CLASSES` (helmet, vest, no_helmet, no_vest) and the sources not in `EXCLUDE_SOURCES` (ppe102, siabar);
-set both to `None` / `()` for v3. Settings and results:
+set both to `None` / `()` for v3. Model v4b is v4 with `CAMERA_AUG` reduced to gamma. Settings and results:
 [docs/ppe-model.md](../../docs/ppe-model.md).
 Outputs:
 
