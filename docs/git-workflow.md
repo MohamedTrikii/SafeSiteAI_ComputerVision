@@ -28,6 +28,7 @@ your branch (feature/<module>)  --PR at the end of each issue-->  develop  --PR 
 3. **`main`**: at the end of **your module** (all its issues merged into `develop`, tested, `docker compose up` works),
    **you** open the PR `develop` → `main` titled `Étape N — <module>` ([Steps on main](#steps-on-main)). Each member
    brings their own module to `main`.
+
 * `main` was reset to the initial skeleton (commit `1ebdde2`) on 2026-12-21; all earlier work is in `develop`. The
   previous `main` is kept as the tag `backup/main-2026-12-21`.
 * `develop` is the **default branch** on GitHub: new PRs target it, and `Closes #N` closes the issue when the PR is
