@@ -7,6 +7,8 @@ assignee: MOHAMED
 status: ready
 ---
 ### Context
+**CRISP-DM phase 6, deployment** (planning the deployment, and monitoring (field precision indicator)): see docs/report/02-ppe-module.md, section 2.11.
+
 V1 interface (Streamlit). V2 migrates to a web and mobile app on the same API.
 
 ### Acceptance criteria
