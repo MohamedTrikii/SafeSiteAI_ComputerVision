@@ -54,6 +54,20 @@ services:
       dockerfile: services/fire-service/Dockerfile
     ports: ["8006:8006"]
 
+  alert-service:   # HSE console: zone rules, k-of-n confirmation, alerts, decisions (#26)
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: services/alert-service/Dockerfile
+    ports: ["8007:8007"]
+    environment:
+      CONFIRM_K: "3"
+      CONFIRM_N: "5"
+      COOLDOWN_S: "600"
+      SITE_TZ: Africa/Tunis
+    volumes:
+      - ./services/alert-service/data:/app/data   # SQLite + evidence images, never committed
+
   orchestrator:
     <<: *service-defaults
     build:

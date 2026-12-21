@@ -309,8 +309,9 @@ All times are ISO 8601 **with a time zone**. Ids are strings chosen by the servi
 | `GET /v1/alerts` | query: `status`, `camera_id`, `severity`, `since` (time), `limit` (default 50) | `Alert[]`, newest first |
 | `GET /v1/alerts/{alert_id}` | | `Alert` |
 | `POST /v1/alerts/{alert_id}/seen` | | `Alert` (`new` / `escalated` → `seen`) |
-| `POST /v1/alerts/{alert_id}/decision` | `Decision` (JSON) | `Alert` (`seen` → `confirmed` or `rejected`) |
+| `POST /v1/alerts/{alert_id}/decision` | `Decision` (JSON) | `Alert` (`seen` → `confirmed` or `rejected`; a `new` or `escalated` alert is marked `seen` first: decision from a notification) |
 | `POST /v1/alerts/{alert_id}/close` | | `Alert` (`confirmed` → `closed`) |
+| `GET /v1/alerts/{alert_id}/history` | | audit trail: `[{"at", "from_status", "to_status", "by", "note"}]`, oldest first |
 | `GET /v1/alerts/{alert_id}/snapshot.jpg`, `/crop.jpg` | | JPEG |
 
 A status change not allowed by `ALERT_TRANSITIONS` returns **409**. A camera `url` holding credentials is returned
