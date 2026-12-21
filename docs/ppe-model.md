@@ -549,3 +549,7 @@ compared with v2. It erases the few pixels of a tiny head while keeping its box 
 that such blurred spots can be bare heads or background alike. v4 also changed two other things (federated loss,
 fixed PPE-Unified labels), which act on PPE-Unified, not on UC-PPE: they are less likely causes. Only a run with
 `CAMERA_AUG` off, all else equal, can confirm it (about 6.5 h of T4).
+
+v3 supports this: it had the same weakness on UC-PPE (40 bare heads missed against 23 for v2, see
+[Why v3 misses more bare heads](#why-v3-misses-more-bare-heads)), and removing ppe102 barely changed it (38 for v4),
+while it helped on Hard Hat Workers (26 → 21). Camera augmentation is the only change v3 and v4 share that v2 lacks.
