@@ -132,3 +132,9 @@ def test_doc_examples_match_the_models():
     assert len(blocks) == len(models)
     for block, name in zip(blocks, models):
         getattr(schemas, name).model_validate(json.loads(block))
+
+
+def test_camera_analysis_interval():
+    assert CameraCreate(name="c", url="rtsp://x", site="A").analysis_interval_s == 3.0
+    with pytest.raises(ValidationError):
+        CameraCreate(name="c", url="rtsp://x", site="A", analysis_interval_s=0.1)

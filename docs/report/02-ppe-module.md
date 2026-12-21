@@ -280,3 +280,31 @@ autres chiffres.
 identique : un seul facteur change, pour que le résultat confirme ou infirme la cause. Même règle de déploiement. Si
 la v4b la respecte, elle remplace la v2 dans ppe-service (phase de **déploiement**). Si elle ne la respecte pas, la
 cause est ailleurs (loss fédérée ou étiquettes de PPE-Unified), et la v2 reste en production.
+
+## 2.11 Phase 6 de CRISP-DM : déploiement et suivi (console HSE)
+
+Dans CRISP-DM, un modèle n'est pas terminé quand il est évalué : la **phase 6, déploiement**, le met entre les mains
+de l'utilisateur et organise son **suivi** et sa **maintenance**. La méthode y prévoit quatre tâches génériques ; la
+console HSE (sprint 3, tâches P10 à P15) en est la réalisation pour le module PPE :
+
+| Tâche de la phase 6 (CRISP-DM) | Réalisation | Issue |
+|---|---|---|
+| **Planifier le déploiement** | contrats `Camera`, `ZoneRule`, `Alert`, `Decision` (0.4.0) : ce que le système fournit au chef de chantier | P10 (#24) |
+| | `camera-worker` : chaque caméra enregistrée est analysée en continu, console ouverte ou non | P11 (#25) |
+| | `alert-service` : règles par zone, confirmation sur 3 des 5 dernières analyses, preuves, cycle de vie | P12 (#26) |
+| | notifications (application, Telegram, e-mail) et console Streamlit | P13 (#27), P14 (#28) |
+| **Planifier le suivi et la maintenance** | décision du responsable sur chaque alerte (vraie infraction / fausse alerte + raison), journal d'audit | P12 (#26) |
+| | indicateur de **précision terrain** : part des alertes confirmées, par caméra. Une baisse signale un écart entre les images du chantier et les données d'entraînement | P14 (#28) |
+| | export des alertes jugées en images annotées (COCO) : **retour aux phases 2 et 3** (compréhension et préparation des données) | P15 (#29) |
+| **Rapport final** et **revue du projet** | ce rapport ; décisions de déploiement datées (2.8 à 2.10) | |
+
+Deux choix de la phase de déploiement découlent directement de l'**évaluation** (phase 5) :
+
+* **Confirmation dans le temps** : à son seuil de fonctionnement, le modèle v2 donne environ une fausse alerte sur
+  quatre (précision 0,765 sur les équipements manquants). Une alerte n'est donc levée que si l'infraction est vue sur
+  3 des 5 dernières analyses : une erreur isolée du modèle ne dérange personne.
+* **Précision terrain** : les métriques de test sont mesurées sur des jeux publics. La seule mesure fiable sur un
+  chantier réel vient des décisions des responsables : c'est elle qui déclenchera un réentraînement.
+
+La boucle complète de CRISP-DM devient ainsi automatique : **déploiement → décisions du terrain → nouvelles données
+annotées → préparation → modélisation → évaluation → déploiement**.

@@ -233,6 +233,8 @@ class CameraCreate(BaseModel):
     site: str = Field(min_length=1)
     location: str | None = None
     enabled: bool = True
+    analysis_interval_s: float = Field(default=3.0, ge=0.2, le=3600.0,
+                                       description="seconds between two analyses of this camera (camera-worker)")
 
 
 class Camera(CameraCreate):
