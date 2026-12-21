@@ -70,6 +70,28 @@ services:
     volumes:
       - ./services/alert-service/data:/app/data   # SQLite + evidence images, never committed
 
+  notifier:   # HSE console: Telegram (photo + decision buttons), e-mail, escalation (#27)
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: services/notifier/Dockerfile
+    ports: ["8008:8008"]
+    environment:
+      ALERT_SERVICE_URL: http://alert-service:8007
+      CONSOLE_URL: ${CONSOLE_URL:-http://localhost:8501}   # link in the e-mails: the console as users reach it
+      SITE_TZ: Africa/Tunis
+      # Secrets: in the git-ignored .env only. Empty = channel off.
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+    volumes:
+      - ./services/notifier/data:/app/data   # recipients + delivery log, never committed
+    depends_on:
+      alert-service: { condition: service_healthy }
+
   camera-worker:   # HSE console: analyses every registered camera continuously (#25)
     <<: *service-defaults
     build:
@@ -117,6 +139,7 @@ services:
       ORCHESTRATOR_URL: http://orchestrator:8000
       ALERT_SERVICE_URL: http://alert-service:8007   # HSE console pages (#28)
       CAMERA_WORKER_URL: http://camera-worker:8009
+      NOTIFIER_URL: http://notifier:8008             # page Notifications (#27)
     depends_on:
       orchestrator: { condition: service_healthy }
       alert-service: { condition: service_healthy }

@@ -49,7 +49,7 @@ def setup(client):
 
 def test_health(ctx):
     client, _ = ctx
-    assert client.get("/health").json() == {"status": "ok", "service": "alert-service", "version": "0.4.0"}
+    assert client.get("/health").json() == {"status": "ok", "service": "alert-service", "version": "0.5.0"}
 
 
 def test_camera_credentials_never_returned(ctx):

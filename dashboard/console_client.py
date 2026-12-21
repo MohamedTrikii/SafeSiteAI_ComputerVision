@@ -1,4 +1,5 @@
-"""Client of alert-service (cameras, zone rules, alerts, decisions, statistics) and camera-worker (status, frames).
+"""Client of alert-service (cameras, zone rules, alerts, decisions, statistics), camera-worker (status, frames) and
+notifier (recipients, delivery log).
 
 Every error becomes a ConsoleError with a message the HSE manager can read.
 """
@@ -15,8 +16,10 @@ class ConsoleError(Exception):
 
 
 class Console:
-    def __init__(self, alert_url: str, worker_url: str, timeout_s: float = 10) -> None:
+    def __init__(self, alert_url: str, worker_url: str, notifier_url: str = "http://localhost:8008",
+                 timeout_s: float = 10) -> None:
         self.alert_url, self.worker_url = alert_url.rstrip("/"), worker_url.rstrip("/")
+        self.notifier_url = notifier_url.rstrip("/")
         self.timeout_s = timeout_s
         self.http = requests.Session()
 
@@ -94,3 +97,29 @@ class Console:
 
     def frame(self, camera_id: str) -> bytes:
         return self._call("GET", f"{self.worker_url}/v1/cameras/{camera_id}/frame.jpg", "Image de la caméra").content
+
+    # notifier
+    def _notifier(self, method: str, path: str, what: str, **kw):
+        r = self._call(method, f"{self.notifier_url}{path}", what, **kw)
+        return None if r.status_code == 204 else r.json()
+
+    def notifier_status(self) -> dict:
+        return self._notifier("GET", "/v1/status", "État des notifications")
+
+    def recipients(self) -> list[dict]:
+        return self._notifier("GET", "/v1/recipients", "Destinataires")
+
+    def add_recipient(self, body: dict) -> dict:
+        return self._notifier("POST", "/v1/recipients", "Ajout du destinataire", json=body)
+
+    def edit_recipient(self, rid: str, patch: dict) -> dict:
+        return self._notifier("PATCH", f"/v1/recipients/{rid}", "Modification du destinataire", json=patch)
+
+    def delete_recipient(self, rid: str) -> None:
+        self._notifier("DELETE", f"/v1/recipients/{rid}", "Suppression du destinataire")
+
+    def test_recipient(self, rid: str) -> list[dict]:
+        return self._notifier("POST", f"/v1/recipients/{rid}/test", "Message de test")
+
+    def notifications(self, limit: int = 100) -> list[dict]:
+        return self._notifier("GET", "/v1/notifications", "Journal des envois", params={"limit": limit})

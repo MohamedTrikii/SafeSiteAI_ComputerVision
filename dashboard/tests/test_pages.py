@@ -58,6 +58,31 @@ class FakeConsole:
     def worker_status(self):
         return {"cameras": {"c1": {"analyses": 12, "alerts": 1, "last_error": None}}}
 
+    # notifier
+    recipients_ = None
+
+    def notifier_status(self):
+        return {"telegram": True, "email": False, "last_poll": T, "last_error": ""}
+
+    def recipients(self):
+        if self.recipients_ is None:
+            self.recipients_ = [{"id": "rc-1", "name": "Sami", "level": 1, "telegram_chat_id": 11, "email": None,
+                                 "camera_ids": [], "rule_ids": [], "severities": ["danger", "warning"],
+                                 "enabled": True}]
+        return self.recipients_
+
+    def add_recipient(self, body):
+        self.recipients().append({"id": "rc-2", "telegram_chat_id": None, "enabled": True, **body})
+        return self.recipients_[-1]
+
+    def test_recipient(self, rid):
+        return [{"alert_id": None, "recipient_id": rid, "channel": "telegram", "event": "test", "at": T, "ok": True,
+                 "detail": ""}]
+
+    def notifications(self, limit=100):
+        return [{"alert_id": "al-1", "recipient_id": "rc-1", "channel": "telegram", "event": "new", "at": T,
+                 "ok": True, "detail": ""}]
+
 
 @pytest.fixture
 def fake(monkeypatch):
@@ -66,8 +91,9 @@ def fake(monkeypatch):
     return f
 
 
-def run(page):
+def run(page, **query):
     at = AppTest.from_file("app.py", default_timeout=30)
+    at.query_params.update(query)
     at.run()
     if page:
         at.switch_page(page).run()
@@ -103,3 +129,27 @@ def test_sources_page_connected_cameras(fake):
     at.radio[0].set_value("Caméras connectées").run()
     assert not at.exception, at.exception
     assert at.dataframe[0].value.iloc[0]["Analyses"] == 12
+
+
+def test_alert_link_from_an_email(fake):
+    at = run(None, alert="al-404")
+    assert "al-404" in at.info[0].value                    # decided meanwhile: said, not an error
+    at = run(None, alert="al-1")
+    assert not at.info
+
+
+def test_notifications_page(fake):
+    at = run("views/notifications.py")
+    assert at.title[0].value == "Notifications"
+    assert at.dataframe[0].value.iloc[0]["Nom"] == "Sami"
+    assert at.dataframe[1].value.iloc[0]["Résultat"] == "envoyé"
+    at.button[0].click().run()                             # message de test
+    assert "Telegram : envoyé" in at.success[0].value
+    form = {t.label: t for t in at.text_input}
+    form["Nom"].set_value("Leila")
+    form["E-mail"].set_value("leila@entreprise.tn")
+    at.selectbox[1].set_value(2)                           # Niveau
+    at.button[-1].click().run()                            # Ajouter
+    assert not at.exception, at.exception
+    added = fake.recipients_[-1]
+    assert (added["name"], added["level"], added["email"]) == ("Leila", 2, "leila@entreprise.tn")

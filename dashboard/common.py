@@ -10,11 +10,12 @@ from console_client import Console
 ORCHESTRATOR_URL = os.getenv("ORCHESTRATOR_URL", "http://localhost:8000").rstrip("/")
 ALERT_SERVICE_URL = os.getenv("ALERT_SERVICE_URL", "http://localhost:8007").rstrip("/")
 CAMERA_WORKER_URL = os.getenv("CAMERA_WORKER_URL", "http://localhost:8009").rstrip("/")
+NOTIFIER_URL = os.getenv("NOTIFIER_URL", "http://localhost:8008").rstrip("/")
 
 
 @st.cache_resource
 def console() -> Console:
-    return Console(ALERT_SERVICE_URL, CAMERA_WORKER_URL)
+    return Console(ALERT_SERVICE_URL, CAMERA_WORKER_URL, NOTIFIER_URL)
 
 
 @st.cache_resource
