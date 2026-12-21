@@ -108,8 +108,11 @@ def check_ppe(image_bytes: bytes, persons: list[Person]) -> list[PPEResult]:
     results, unassigned = associate(detections, [(p.id, tuple(p.box)) for p in persons], cfg)
     if unassigned:
         log.info("%d PPE / No-PPE box(es) outside every person box (dropped)", unassigned)
+    items = detector.has_items   # a 2-class model does not know which item is missing
     return [PPEResult(person_id=r.person_id, status=r.status,
-                      detections=[PPEDetection(label=d.label, box=list(d.box), score=d.score) for d in r.detections])
+                      missing=r.missing if items else [], not_seen=r.not_seen if items else [],
+                      detections=[PPEDetection(label=d.label, box=list(d.box), score=d.score, item=d.item)
+                                  for d in r.detections])
             for r in results]
 
 

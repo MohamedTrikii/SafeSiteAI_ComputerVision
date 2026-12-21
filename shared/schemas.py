@@ -16,7 +16,7 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, Field, model_validator
 
-SCHEMA_VERSION = "0.2.0"
+SCHEMA_VERSION = "0.3.0"
 
 
 # ---------------------------------------------------------------------------
@@ -54,16 +54,24 @@ class Person(BaseModel):
     track_id: int | None = None
 
 
+PPEItem = Literal["helmet", "vest", "gloves", "goggles", "boots", "mask"]
+
+
 class PPEDetection(BaseModel):
-    label: Literal["PPE", "No-PPE"]
+    label: Literal["PPE", "No-PPE"] = Field(description="PPE = item worn, No-PPE = item missing")
     box: Box
     score: Score
+    item: PPEItem | None = Field(default=None, description="Which item the box is about; null with a 2-class model")
 
 
 class PPEResult(BaseModel):
     person_id: int
     status: Literal["compliant", "non_compliant", "to_verify"]
     detections: list[PPEDetection] = Field(default_factory=list)
+    missing: list[PPEItem] = Field(
+        default_factory=list, description="Required items detected as missing: why the person is non_compliant")
+    not_seen: list[PPEItem] = Field(
+        default_factory=list, description="Required items neither seen worn nor missing: why the person is to_verify")
 
 
 class Vehicle(BaseModel):

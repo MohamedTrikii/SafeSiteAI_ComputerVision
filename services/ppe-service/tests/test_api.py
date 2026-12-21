@@ -137,6 +137,9 @@ def test_item_checkpoint_loads_and_keeps_the_contract(monkeypatch, tmp_path, sch
         r = post(c)
         assert r.status_code == 200
         PPEDetectResponse.model_validate(r.json())
+        for p in r.json()["ppe"]:   # contract 0.3.0: why a person is non_compliant / to_verify
+            assert set(p["missing"]) | set(p["not_seen"]) <= {"helmet", "vest"}
+            assert all(d["item"] in det.items for d in p["detections"])
 
 
 def test_checkpoint_class_thresholds_are_used_unless_overridden(monkeypatch, tmp_path):

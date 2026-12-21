@@ -27,10 +27,14 @@ def alerts_of(res: dict) -> list[dict]:
     """One row per alert in an AnalyzeResponse, most severe first."""
     rows = []
     for x in res["ppe"]:
+        # missing / not_seen: contract 0.3.0, filled by a model that tells the items apart (v2 and later)
         if x["status"] == "non_compliant":
-            rows.append({"level": "danger", "type": "PPE", "message": f"person {x['person_id']}: helmet or vest missing"})
+            what = " and ".join(x.get("missing") or []) or "helmet or vest"
+            rows.append({"level": "danger", "type": "PPE", "message": f"person {x['person_id']}: {what} missing"})
         elif x["status"] == "to_verify":
-            rows.append({"level": "warning", "type": "PPE", "message": f"person {x['person_id']}: PPE to verify"})
+            what = " and ".join(x.get("not_seen") or [])
+            rows.append({"level": "warning", "type": "PPE",
+                         "message": f"person {x['person_id']}: " + (f"{what} not seen, to verify" if what else "PPE to verify")})
     for x in res["proximity"]:
         if x["level"] != "safe":
             rows.append({"level": x["level"], "type": "Vehicle",

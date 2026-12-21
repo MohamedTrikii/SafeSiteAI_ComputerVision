@@ -67,6 +67,8 @@ class PersonResult:
     person_id: int
     status: Status
     detections: list[Detection] = field(default_factory=list)
+    missing: list[str] = field(default_factory=list)    # required items detected as missing
+    not_seen: list[str] = field(default_factory=list)   # required items with no detection (worn or missing)
 
 
 def _area(b) -> float:
@@ -112,6 +114,17 @@ def status_of(dets: list[Detection], required: tuple[str, ...] = DEFAULT_REQUIRE
     return "to_verify"
 
 
+def required_report(dets: list[Detection], required: tuple[str, ...] = DEFAULT_REQUIRED) -> tuple[list[str], list[str]]:
+    """(missing, not_seen): required items with a No-PPE box, and required items with no box at all, in ``required``
+    order. Both empty for the boxes of a 2-class model, which do not say which item they are about (ppe-service also
+    empties them when the loaded model has no items, for a person without any box)."""
+    if any(d.item is None for d in dets):
+        return [], []
+    missing = [i for i in required if any(d.label == "No-PPE" and d.item == i for d in dets)]
+    seen = {d.item for d in dets}
+    return missing, [i for i in required if i not in seen]
+
+
 def associate(detections: list[Detection], persons: list[tuple[int, tuple[float, float, float, float]]],
               cfg: AssociationConfig = AssociationConfig()) -> tuple[list[PersonResult], int]:
     """Returns one result per person (input order) and the number of kept detections assigned to nobody."""
@@ -125,6 +138,7 @@ def associate(detections: list[Detection], persons: list[tuple[int, tuple[float,
             unassigned += 1
         else:
             per_person[pid].append(d)
-    results = [PersonResult(person_id=pid, status=status_of(per_person[pid], cfg.required), detections=per_person[pid])
+    results = [PersonResult(pid, status_of(per_person[pid], cfg.required), per_person[pid],
+                            *required_report(per_person[pid], cfg.required))
                for pid, _ in persons]
     return results, unassigned
