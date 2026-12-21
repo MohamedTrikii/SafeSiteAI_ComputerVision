@@ -4,7 +4,7 @@ title: [PPE][Model] Model v2: helmet, vest, no_helmet, no_vest, 800 px input, co
 labels: area:ppe, type:model, priority:high
 milestone: 3
 assignee: MOHAMED
-status: draft
+status: ready
 ---
 ### Context
 v1 merges helmet and vest: it cannot require both. See docs/ppe-model.md (limits) and docs/product-vision.md (section 6).
