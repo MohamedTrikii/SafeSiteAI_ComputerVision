@@ -4,7 +4,7 @@ title: [Product][Service] camera-worker: registered cameras analysed continuousl
 labels: area:infra, type:service, priority:high
 milestone: 3
 assignee: MOHAMED
-status: draft
+status: ready
 ---
 ### Context
 Live analysis today runs in the browser tab. A site needs analysis that runs 24/7, console open or not.

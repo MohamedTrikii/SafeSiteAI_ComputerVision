@@ -4,7 +4,7 @@ title: [Product][Service] notifier: in-app, Telegram (photo + decision buttons),
 labels: area:infra, type:service, priority:high
 milestone: 3
 assignee: MOHAMED
-status: draft
+status: ready
 ---
 ### Acceptance criteria
 - [ ] Telegram bot: annotated photo, camera, zone, time, rule; buttons "Vraie infraction" / "Fausse alerte" update the alert

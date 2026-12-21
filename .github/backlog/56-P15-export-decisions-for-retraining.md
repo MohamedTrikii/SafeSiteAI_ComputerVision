@@ -4,7 +4,7 @@ title: [Product][Data] Export reviewed alerts as annotated images (COCO) for ret
 labels: area:ppe, type:data, priority:medium
 milestone: 3
 assignee: MOHAMED
-status: draft
+status: ready
 ---
 ### Acceptance criteria
 - [ ] Confirmed alerts -> positive examples, rejected alerts -> hard negatives, with the reason

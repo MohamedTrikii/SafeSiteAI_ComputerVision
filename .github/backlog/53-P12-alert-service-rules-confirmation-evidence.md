@@ -4,7 +4,7 @@ title: [Product][Service] alert-service: zone rules, k-of-n confirmation, eviden
 labels: area:orchestrator, type:service, priority:high
 milestone: 3
 assignee: MOHAMED
-status: draft
+status: ready
 ---
 ### Acceptance criteria
 - [ ] Rules per zone applied to each analysis (PPE required, forbidden, capacity, vehicle distance, active hours)

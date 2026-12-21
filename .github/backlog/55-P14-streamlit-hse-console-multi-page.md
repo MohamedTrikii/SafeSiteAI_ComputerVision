@@ -4,7 +4,7 @@ title: [Product][Dashboard] Streamlit HSE console: sources, alert queue and deci
 labels: area:dashboard, type:service, priority:high
 milestone: 3
 assignee: MOHAMED
-status: draft
+status: ready
 ---
 ### Context
 V1 interface (Streamlit). V2 migrates to a web and mobile app on the same API.

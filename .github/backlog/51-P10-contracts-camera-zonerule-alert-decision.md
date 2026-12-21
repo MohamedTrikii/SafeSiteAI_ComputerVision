@@ -4,7 +4,7 @@ title: [Product][Contract] Camera, ZoneRule, Alert, Decision in shared/schemas.p
 labels: area:infra, type:docs, priority:high
 milestone: 3
 assignee: MOHAMED
-status: draft
+status: ready
 ---
 ### Context
 New contracts for the HSE console (docs/product-vision.md, sections 5 and 7). Existing contracts are unchanged.
