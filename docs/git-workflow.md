@@ -4,7 +4,8 @@
 
 | Branch | Owner | Scope |
 |---|---|---|
-| `main` | everyone, via PR only | always runnable: `docker compose up` must work |
+| `main` | everyone, via PR from `develop` only | finished modules only: receives `develop` at the end of each module |
+| `develop` | everyone, via PR | the working branch: every feature PR targets it |
 | `feature/ppe` | Mohamed Triki | `services/ppe-service/`, `kaggle/ppe/` |
 | `feature/vehicle` | Ibrahim Ben Abdallah | `services/vehicle-service/`, `kaggle/vehicle/` |
 | `feature/person` | Skandar Souissi | `services/person-service/`, `kaggle/person/` |
@@ -14,16 +15,27 @@ One branch per member. Innovation tasks get a short-lived branch (`feature/fire`
 
 `main` is protected: pull request required, 1 approval, no direct push.
 
+Flow (since 2026-12-21):
+
+```
+feature/<module>  --PR-->  develop  --PR at the end of a module-->  main
+```
+
+* Every pull request targets **`develop`**, never `main`.
+* When a module is finished (tested, `docker compose up` works), its owner opens a PR **`develop` → `main`**.
+* `main` was reset to the initial skeleton (commit `1ebdde2`) on 2026-12-21; all earlier work is in `develop`. The
+  previous `main` is kept as the tag `backup/main-2026-12-21`.
+
 ## Every day
 
 ```bash
 git checkout feature/ppe
-git pull origin main          # bring main into your branch every day
+git pull origin develop       # bring develop into your branch every day
 # work, commit
 git push origin feature/ppe
 ```
 
-Resolve conflicts on your branch, never on `main`.
+Resolve conflicts on your branch, never on `develop` or `main`.
 
 ## Commits
 
