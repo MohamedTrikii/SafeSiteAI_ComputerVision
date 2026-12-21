@@ -1,0 +1,136 @@
+# 2. Module PPE (équipements de protection individuelle)
+
+Responsable : Mohamed Triki. Le module suit les six phases de **CRISP-DM** ; chaque phase correspond à une ou plusieurs
+issues du board (P1 à P6).
+
+Détails complets : [`docs/datasets.md`](../datasets.md#ppe) (données), [`docs/ppe-model.md`](../ppe-model.md)
+(modèle, métriques, analyse d'erreurs), [`services/ppe-service/README.md`](../../services/ppe-service/README.md)
+(service).
+
+## 2.1 Compréhension métier
+
+**Objectif** : pour chaque personne visible sur une image de chantier, dire si elle porte ses équipements (casque,
+gilet). Le service renvoie un statut par personne :
+
+| Statut | Règle |
+|---|---|
+| `non_compliant` | au moins un équipement manquant détecté sur la personne |
+| `compliant` | au moins un équipement porté détecté, aucun manquant |
+| `to_verify` | rien de détecté sur la personne (trop loin, de dos, masquée...) : un humain doit regarder |
+
+**Critère de succès** : en sécurité, **rater un ouvrier sans casque coûte plus cher qu'une fausse alerte**. La
+métrique principale est donc le **rappel de la classe No-PPE**, avec un objectif de 0,90 sur la validation. La
+précision et le mAP sont suivis mais passent après.
+
+## 2.2 Compréhension des données
+
+Contrainte de départ : n'utiliser que des sources **utilisables commercialement** (licence vérifiée et notée pour
+chaque source). Une quinzaine de jeux de données ont été examinés ; ceux sous licence non commerciale ou sans licence ont été
+écartés (liste dans `docs/datasets.md`).
+
+| Source retenue | Licence | Images gardées |
+|---|---|---:|
+| Hard Hat Workers v10 | Domaine public | 6 883 |
+| PPE-Unified v1.1 | CC BY 4.0 | 6 087 |
+| Ultralytics Construction-PPE | CC BY 4.0 | 990 |
+| Construction Site Safety v30 (Roboflow) | CC BY 4.0 | 472 |
+
+Chaque source a ses propres classes (`Hardhat`, `helmet`, `head`, `no_helmet`, `NO-Safety Vest`...) et ses propres
+formats (COCO, VOC, YOLO). Une inspection visuelle de chaque source a précédé la fusion.
+
+## 2.3 Préparation des données
+
+Notebook Kaggle `kaggle/ppe/prepare_ppe_data.ipynb`, résultat publié comme Kaggle Dataset privé
+`mtrikii/safesiteai-ppe-data` (version 2).
+
+* **Deux classes** : tous les équipements portés (casque, gilet) → `PPE` ; tous les équipements manquants
+  (`head`, `no_helmet`, `no_vest`...) → `No-PPE`. Les personnes sont gardées à part (`persons.json`), les autres
+  classes (gants, lunettes, engins...) sont retirées.
+* **Nettoyage** : 9 410 images sans aucune boîte PPE / No-PPE retirées, 2 861 doublons retirés (même contenu ou même
+  hash perceptuel, y compris entre sources), 5 boîtes dégénérées.
+* **Découpage** train / val / test sans fuite : les splits d'origine sont gardés quand ils existent, sinon 70 / 15 / 15
+  par groupe d'images ; aucun hash n'apparaît dans deux splits.
+
+| Split | Images | PPE | No-PPE | Part No-PPE |
+|---|---:|---:|---:|---:|
+| train | 9 998 | 25 434 | 10 166 | 28,6 % |
+| val | 2 868 | 6 964 | 2 722 | 28,1 % |
+| test | 1 566 | 4 417 | 1 634 | 27,0 % |
+| **total** | **14 432** | **36 815** | **14 522** | **28,3 %** |
+
+## 2.4 Modélisation
+
+| | |
+|---|---|
+| Modèle | **Faster R-CNN ResNet50-FPN v2** (torchvision), pré-entraîné COCO, nouvelle tête à 3 sorties (fond, PPE, No-PPE) |
+| Pourquoi | détecteur à deux étages, bon sur les petits objets (têtes lointaines) ; code BSD-3, compatible usage commercial |
+| Entraînement | Kaggle, GPU Tesla T4, 10 epochs (3,7 h), SGD lr 0,01, warmup + cosine, précision mixte |
+| Augmentation | retournement horizontal, couleur, échelle ; images redimensionnées à 640 px (max 1 024) |
+| Sélection | meilleur checkpoint sur la validation : epoch 8 (score = 0,5 · mAP@50 + 0,5 · AP50 No-PPE) |
+| Seuil de décision | **0,30**, choisi sur la validation : le seuil le plus haut qui garde un rappel No-PPE ≥ 0,90 |
+
+![mAP de validation par epoch](../img/ppe/v3-map-curves.png)
+
+## 2.5 Évaluation
+
+Sur le **jeu de test** (1 566 images jamais utilisées pour entraîner ni pour choisir quoi que ce soit), IoU 0,5,
+score ≥ 0,30 :
+
+| Classe | AP50 | AP50:95 | Précision | Rappel |
+|---|---:|---:|---:|---:|
+| PPE | 0,930 | 0,553 | 0,796 | 0,948 |
+| **No-PPE** | 0,850 | 0,490 | 0,672 | **0,878** |
+| **Global** | mAP@50 **0,890** | mAP@50:95 **0,522** | | |
+
+En pratique : sur 10 ouvriers sans équipement, 9 sont signalés et 1 est raté (environ 1 sur 8) ; environ 1 alerte
+No-PPE sur 3 est fausse. Le rappel passe de 0,902 en validation à 0,878 en test : écart normal entre les deux jeux.
+
+**Analyse d'erreurs** (199 No-PPE ratés, 699 fausses alertes) :
+
+* le modèle est fiable sur les ouvriers **de taille moyenne et bien éclairés** (rappel 0,91 à 0,92) et plus faible sur
+  les ouvriers **petits (lointains)** (0,83), **sombres** (0,77), **coupés par le bord** (0,76) ou en **foule** (0,81) ;
+* il baisse sur les images **différentes des données d'entraînement** : la source Construction Site Safety (images
+  416 px très retouchées, 3 % de l'entraînement) tombe à 0,39 de rappel. Le même risque existe sur les caméras d'un
+  nouveau chantier ;
+* 65 % des fausses alertes tombent sur le « fond », mais l'examen visuel montre que beaucoup sont de **vrais ouvriers
+  sans casque ou sans gilet non annotés** dans les données : la précision réelle est supérieure à 0,67.
+
+**Décision** : le modèle est assez bon pour alimenter le service, à condition de ne pas être le seul garde-fou pour
+les cas faibles (ouvriers lointains, sombres) : le statut `to_verify` et le placement des caméras couvrent une partie de
+ces cas.
+
+## 2.6 Déploiement : `ppe-service`
+
+Service FastAPI, port 8002, route `POST /v1/ppe/detect` (image + liste des personnes).
+
+1. **Détection** : le modèle tourne une seule fois sur l'image entière. Les poids sont chargés au démarrage depuis un
+   volume en lecture seule (`torch.load(weights_only=True)`).
+2. **Association à une personne** : chaque boîte PPE / No-PPE va à la personne dont la boîte la couvre le plus
+   (au moins 50 % de sa surface, *IoA ≥ 0,5*) ; en cas d'égalité, à la personne qui contient son centre, puis à la plus
+   petite boîte (la personne la plus proche). Les boîtes hors de toute personne sont ignorées.
+3. **Statut** par personne selon la règle de la section 2.1.
+
+**Robustesse** : si les poids manquent ou sont illisibles, le service démarre quand même en **mode dégradé** (log
+`DEGRADED MODE`) et répond `to_verify` pour tout le monde, au lieu de faire tomber toute l'analyse. Les seuils, le
+périphérique (CPU / GPU) et la taille d'entrée se règlent par variables d'environnement.
+
+**Tests** : 23 tests pytest, dont les cas de la règle d'association (équipement dans une personne, hors de toute
+personne, à cheval sur deux personnes, PPE et No-PPE sur la même personne, aucune détection) et le mode dégradé. Ils
+tournent sans GPU et sans poids ; un test de plus charge le vrai modèle quand les poids sont présents.
+
+**Performance** : 0,16 s par image sur GPU T4 ; environ 2,5 s sur le CPU d'un PC portable (3,4 s sur 4 cœurs Kaggle).
+Suffisant pour une analyse image par image, trop lent pour de la vidéo en direct sans GPU.
+
+## 2.7 Limites et suite
+
+* **Casque et gilet sont une seule classe.** Le service ne peut pas exiger *les deux* : un ouvrier avec casque mais
+  sans gilet est `compliant` si le modèle ne voit pas le gilet manquant. Correction prévue : quatre classes (`helmet`,
+  `vest`, `no_helmet`, `no_vest`) dans la prochaine version des données.
+* **Dépendance à person-service** : une alerte n'existe que si la personne est détectée.
+* **Données** : ajouter des images sombres et lointaines, réannoter un échantillon des fausses alertes pour mesurer la
+  vraie précision.
+* **Modèle** : taille d'entrée plus grande (800 px) pour les petites têtes, quelques epochs de plus (le mAP@50:95
+  montait encore à l'epoch 10).
+* **Suivi en production** : enregistrer la part de `to_verify` et de `non_compliant` par caméra ; une hausse brutale
+  signale une caméra déplacée, un éclairage changé ou des images trop différentes des données d'entraînement. Dans ce
+  cas, annoter quelques centaines d'images de ce chantier et réentraîner (retour à la phase 3 de CRISP-DM).

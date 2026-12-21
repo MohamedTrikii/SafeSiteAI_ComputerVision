@@ -1,0 +1,18 @@
+{
+  "id": "mtrikii/safesiteai-ppe-data-prep",
+  "title": "safesiteai-ppe-data-prep",
+  "code_file": "prepare_ppe_data.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_internet": true,
+  "dataset_sources": [
+    "mtrikii/safesiteai-ppe-raw",
+    "mtrikii/safesiteai-hardhat-raw",
+    "mtrikii/safesiteai-ultralytics-ppe-raw",
+    "quocdatlam/ppe-unified-v1fix-v11"
+  ],
+  "competition_sources": [],
+  "kernel_sources": []
+}

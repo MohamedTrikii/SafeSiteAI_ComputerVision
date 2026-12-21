@@ -1,0 +1,176 @@
+# Kaggle: PPE module
+
+Owner: Mohamed Triki. Two Kaggle notebooks:
+
+| Folder | Notebook | Kernel | Issues |
+|---|---|---|---|
+| `kaggle/ppe/` | [`prepare_ppe_data.ipynb`](prepare_ppe_data.ipynb) | `mtrikii/safesiteai-ppe-data-prep` (CPU, internet on) | P1, P2 |
+| `kaggle/ppe/train/` | [`train_ppe.ipynb`](train/train_ppe.ipynb) | `mtrikii/safesiteai-ppe-training` (GPU) | P3, P4 |
+
+The data notebook merges 4 commercially usable sources into one 2-class dataset and you publish it as the private Kaggle Dataset
+**`safesiteai-ppe-data`**. Every training run reads it from `/kaggle/input` (see section 6).
+
+> **Current model** (training version 3, dataset v2): test mAP@50 **0.890**, No-PPE recall **0.878** and precision
+> 0.672 at the threshold 0.30 chosen on val, 157 ms / image on a T4. Details and error analysis:
+> [docs/ppe-model.md](../../docs/ppe-model.md).
+
+All commands run from the **repo root** (`safesiteai/`).
+
+> Shortcut for every step below: `scripts/kaggle.sh` (`push`, `status`, `output`, `publish`), see the
+> [team guide](../../docs/guide-equipe.md#6-kaggle-entraînement-gpu).
+
+## 1. One-time setup: Kaggle API token
+
+```bash
+pip install kaggle
+```
+
+1. kaggle.com: avatar > **Settings** > **API** > **Generate New Token** (or `py -m kaggle auth login`, but that
+   session expires after a while).
+2. Save the token in `C:\Users\<you>\.kaggle\access_token` (Windows) or `~/.kaggle/access_token` (`chmod 600`).
+   Older CLIs use `kaggle.json` (*Create Legacy API Key*) in the same folder.
+3. Check: `bash scripts/kaggle.sh whoami`
+
+The token is a password: **never** paste it in a chat or copy it into the repo. Internet in a kernel needs a phone-verified account.
+
+## 2. Raw sources: private Kaggle Datasets
+
+The notebook does not download anything: each source is a private Kaggle Dataset mounted at
+`/kaggle/input/<slug>` (listed in `kernel-metadata.json` > `dataset_sources`). This avoids the Kaggle Secret
+for the Roboflow key, which fails on some accounts.
+
+| Source (`name`) | Kaggle Dataset | Format | License |
+|---|---|---|---|
+| Construction Site Safety v30 (`css`) | `mtrikii/safesiteai-ppe-raw` | COCO | CC BY 4.0 |
+| Hard Hat Workers v10 (`hhw`) | `mtrikii/safesiteai-hardhat-raw` | COCO | Public Domain |
+| Ultralytics Construction-PPE (`ucppe`) | `mtrikii/safesiteai-ultralytics-ppe-raw` | YOLO | CC BY 4.0 |
+| PPE-Unified v1.1 (`ppeu`), folder `v1.1/` | `quocdatlam/ppe-unified-v1fix-v11` (public, attached as is) | YOLO | CC BY 4.0 |
+
+To add or refresh a Roboflow source, on your machine (key in the git-ignored `.env` at the repo root,
+`ROBOFLOW_API_KEY=...`):
+
+```bash
+py scripts/roboflow_download.py joseph-nelson hard-hat-workers --version 10 --license "Public Domain" --slug safesiteai-hardhat-raw
+bash scripts/kaggle.sh publish ../kaggle-data/safesiteai-hardhat-raw
+```
+
+The script refuses licenses that are not commercially usable and any output folder inside the repo.
+A non-Roboflow source (zip from GitHub, Ultralytics...): unzip it into `../kaggle-data/<slug>/`, add a
+`dataset-metadata.json` (copy one from another raw folder), then `bash scripts/kaggle.sh publish`.
+
+## 3. Configure
+
+Top cell of `prepare_ppe_data.ipynb`:
+
+* `PROFILE = "commercial"` (default): only CC BY / CC0 / MIT / Apache / BSD / Public Domain sources, output
+  `safesiteai-ppe-data`. `"research"` also accepts `research-only` sources and writes `safesiteai-ppe-data-research`,
+  which must **never** be used for a product model.
+* `SOURCES`: one entry per source with `input` (Kaggle Dataset slug), `kind` (`coco`, `yolo`, `voc`), `license`,
+  `class_map` (original class → `PPE` / `No-PPE`), `person_classes`, `required`. A required source that is missing
+  from `/kaggle/input` stops the run; an optional one is skipped. SHWD is listed but `research-only` (images scraped
+  from search engines).
+* New source = new entry in `SOURCES` + its slug in `kernel-metadata.json` + a row in
+  [docs/datasets.md](../../docs/datasets.md) **with the license checked on the source page**.
+* `KAGGLE_USERNAME`: used for the `id` in `dataset-metadata.json`.
+
+The notebook prints every original class of every source with where it goes (`PPE`, `No-PPE`, `persons.json`, `dropped`).
+
+## 4. Run
+
+On Kaggle:
+
+```bash
+bash scripts/kaggle.sh push ppe
+bash scripts/kaggle.sh status ppe
+```
+
+Or locally (same code, CPU, a few minutes for ~9k images): set `KAGGLE_INPUT = Path("../kaggle-data")` in the top
+cell (do not commit that change) and run the notebook; the output goes to `outputs/` (git-ignored).
+`git status`, never commit it). What it does:
+
+1. Checks every source license against `PROFILE`, then loads each source (COCO, YOLO or VOC) from `/kaggle/input`.
+2. Prints the original classes with instance / image counts and shows 6 random annotated images.
+3. Maps classes with the source's `class_map` to **PPE** (id 1) and **No-PPE** (id 2), person classes to
+   `persons.json`, everything else dropped (mapping table in [docs/datasets.md](../../docs/datasets.md#ppe)).
+   Boxes are clipped to the image.
+4. Removes unreadable files, images left with no PPE / No-PPE box, and duplicates (same bytes or same perceptual hash).
+5. Splits by **image group**: Roboflow's augmented copies (`<name>.rf.<hash>.jpg`) share a group and always land in
+   the same split. A source that provides train / valid / test keeps its split (groups straddling two splits are
+   fixed); otherwise (e.g. ucppe, train / val only) 70 / 15 / 15 with seed 42. Duplicates are also removed across sources. Asserts no group, md5 or perceptual hash appears in two splits.
+6. Writes the dataset and prints a Markdown table of the counts (paste it into `docs/datasets.md`).
+
+Output, in `/kaggle/working/safesiteai-ppe-data/`:
+
+| File | Content |
+|---|---|
+| `ppe_train.json`, `ppe_val.json`, `ppe_test.json` | COCO, categories 1 = PPE, 2 = No-PPE (0 = background in torchvision). `bbox` = `[x, y, w, h]` |
+| `persons.json` | COCO, `Person` boxes, same image ids, field `split` (for the association rule, P5) |
+| `images/{train,val,test}/` | images, renamed `<source>_<id>.jpg`; `original_file` keeps the old name |
+| `stats.json` | images, PPE / No-PPE / persons per split and per source (`by_source`), No-PPE share, what was removed, config and **source licenses** |
+| `ATTRIBUTIONS.md` | every source with license, URL and images kept (credit required for CC BY) |
+| `dataset-metadata.json` | Kaggle Dataset metadata (`id` = `mtrikii/safesiteai-ppe-data`) |
+
+A warning is printed (and stored in `stats.json`) if No-PPE is under 20 % of the instances.
+
+## 5. Publish the private Kaggle Dataset (once)
+
+Pick one:
+
+**A. From the notebook page (simplest).** Open the finished version > **Output** > **New Dataset** (or
+kaggle.com > Datasets > New Dataset > *Notebook Output Files*), title `safesiteai-ppe-data`, keep it **Private**.
+
+**B. CLI on your machine.** Download the output **outside the repo** and create the dataset:
+
+```bash
+kaggle kernels output mtrikii/safesiteai-ppe-data-prep -p ../ppe-out
+kaggle datasets create -p ../ppe-out/safesiteai-ppe-data --dir-mode zip
+```
+
+`--dir-mode zip` is required: without it the CLI skips the `images/` sub-folders. Datasets are **private** by
+default (do not pass `--public`). For a rebuild: `kaggle datasets version -p ../ppe-out/safesiteai-ppe-data -m "why" --dir-mode zip`.
+
+**C. From the notebook itself.** Add Kaggle Secrets `KAGGLE_USERNAME` and `KAGGLE_KEY`, set
+`PUBLISH_FROM_NOTEBOOK = True`, run again.
+
+Then share it: dataset page > **Settings** > **Sharing** > add Ibrahim and Skandar (Kaggle usernames), and put
+`"mtrikii/safesiteai-ppe-data"` in `kaggle/ppe/train/kernel-metadata.json` (`dataset_sources`, already there).
+
+## 6. Training (P3)
+
+```bash
+kaggle kernels push -p kaggle/ppe/train
+kaggle kernels output mtrikii/safesiteai-ppe-training -p services/ppe-service/weights
+```
+
+`train_ppe.ipynb` reads the prepared COCO files of `safesiteai-ppe-data` (splits as published, no re-split),
+whether Kaggle mounts it at `/kaggle/input/safesiteai-ppe-data` or `/kaggle/input/datasets/<owner>/safesiteai-ppe-data`.
+GPU on (T4, push with `--accelerator NvidiaTeslaT4`), about 5 to 6 h. Outputs:
+
+* `ppe_fasterrcnn_best.pth`: best epoch on val (0.5 · mAP@50 + 0.5 · AP50 No-PPE), with classes, config, run info and
+  `score_threshold`, the highest threshold keeping val No-PPE recall ≥ 0.90 (chosen on val, never on test).
+* `metrics.json`: test metrics at that threshold, val threshold curve, run config, inference times.
+* `history.json` and `last.pth` (full training state), written after every epoch.
+* `predictions.pt`: raw val / test predictions, for the P4 error analysis without a GPU.
+* `loss_curves.png`, `map_curves.png`, `samples/`.
+
+Note the Kaggle notebook version and the dataset version (`DATASET_VERSION`) in the PR. Do not open the notebook's
+`/edit` page during a run: it starts an interactive GPU session that takes the GPU.
+
+## 7. Error analysis (P4)
+
+[`eval/ppe_error_analysis.ipynb`](eval/ppe_error_analysis.ipynb) runs on CPU, no GPU and no model: it reads
+`predictions.pt` from the training output and the test images. Locally, with the training output in
+`../kaggle-out/train-v3/` and the dataset in `../kaggle-out/local-v3/safesiteai-ppe-data/` (paths in the top cell):
+
+```bash
+kaggle kernels output mtrikii/safesiteai-ppe-training -p ../kaggle-out/train-v3
+jupyter nbconvert --to notebook --execute kaggle/ppe/eval/ppe_error_analysis.ipynb --output-dir ../kaggle-out/eval-v3
+```
+
+It writes `error_analysis.json` and example grids (`fn_*.png`, `fp_*.png`) to `../kaggle-out/eval-v3/`, and prints a
+Markdown summary. Results of the current model: [docs/ppe-model.md](../../docs/ppe-model.md).
+
+## Never committed
+
+Images, datasets and weights (`data/`, `datasets/`, `safesiteai-ppe-data/`, `*.pt`, `*.pth`, `weights/`) are
+git-ignored. Check before committing: `git status --ignored`.
