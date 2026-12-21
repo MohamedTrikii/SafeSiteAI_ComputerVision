@@ -14,6 +14,7 @@ ESCALATION_DANGER_S        120                       a ``new`` danger alert is e
 ESCALATION_WARNING_S       300                       same for a warning
 ESCALATION_CHECK_S         15                        how often escalations are checked
 SITE_TZ                    Africa/Tunis              time zone of the zone rules' active hours
+WORKER_TOKEN               (empty: closed)           shared secret of camera-worker for the /internal routes
 """
 
 from __future__ import annotations
@@ -28,7 +29,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from fastapi import Body, FastAPI, File, Form, HTTPException, Query, Response, UploadFile
+import hmac
+
+from fastapi import Body, FastAPI, File, Form, Header, HTTPException, Query, Response, UploadFile
 from fastapi.responses import FileResponse
 from PIL import Image, UnidentifiedImageError
 from pydantic import ValidationError
@@ -42,6 +45,7 @@ from shared.schemas import (
     AlertStatus,
     Camera,
     CameraCreate,
+    CameraStatus,
     Decision,
     HealthResponse,
     Observation,
@@ -69,8 +73,9 @@ class Service:
     """Everything the routes share; built once by create_app (a fresh one per test)."""
 
     def __init__(self, db: str, evidence_dir: str, k: int, n: int, cooldown_s: float,
-                 escalation_s: dict[str, float], tz: str):
+                 escalation_s: dict[str, float], tz: str, worker_token: str = ""):
         self.store = Store(db)
+        self.worker_token = worker_token
         self.evidence_dir = Path(evidence_dir)
         self.confirmer = Confirmer(k, n, cooldown_s)
         self.escalation_s = escalation_s
@@ -84,7 +89,8 @@ class Service:
                    cooldown_s=env_float("COOLDOWN_S", 600),
                    escalation_s={"danger": env_float("ESCALATION_DANGER_S", 120),
                                  "warning": env_float("ESCALATION_WARNING_S", 300)},
-                   tz=os.getenv("SITE_TZ", "Africa/Tunis"))
+                   tz=os.getenv("SITE_TZ", "Africa/Tunis"),
+                   worker_token=os.getenv("WORKER_TOKEN", "").strip())
 
     # lifecycle -----------------------------------------------------------------------------------------------
     def move(self, alert: Alert, to: str, by: str, note: str = "", **changes) -> Alert:
@@ -176,6 +182,12 @@ def create_app(service: Service | None = None) -> FastAPI:
             raise HTTPException(404, f"unknown alert {alert_id}")
         return a
 
+    def check_worker(token: str | None) -> None:
+        if not svc.worker_token:
+            raise HTTPException(403, "internal routes closed: set WORKER_TOKEN on alert-service and camera-worker")
+        if token is None or not hmac.compare_digest(token, svc.worker_token):
+            raise HTTPException(401, "bad or missing X-Worker-Token")
+
     @app.get("/health", response_model=HealthResponse)
     def health():
         return HealthResponse(service=SERVICE_NAME)
@@ -215,6 +227,21 @@ def create_app(service: Service | None = None) -> FastAPI:
         svc.store.delete_camera(camera_id)
         svc.confirmer.forget_camera(camera_id)
         return Response(status_code=204)
+
+    # internal routes of camera-worker (#25): full stream URLs, offline status. Token in X-Worker-Token.
+    @app.get("/internal/cameras", response_model=list[Camera])
+    def worker_cameras(x_worker_token: str | None = Header(None)):
+        check_worker(x_worker_token)
+        return svc.store.cameras()
+
+    @app.post("/internal/cameras/{camera_id}/status", response_model=Camera)
+    def worker_status(camera_id: str, status: CameraStatus = Body(..., embed=True),
+                      x_worker_token: str | None = Header(None)):
+        check_worker(x_worker_token)
+        cam = get_camera(camera_id)
+        if cam.status != status:
+            log.warning("camera %s %s -> %s", camera_id, cam.status, status)
+        return mask(svc.store.put_camera(cam.model_copy(update={"status": status})))
 
     # zone rules ----------------------------------------------------------------------------------------------
     @app.get("/v1/cameras/{camera_id}/rules", response_model=list[ZoneRule])
