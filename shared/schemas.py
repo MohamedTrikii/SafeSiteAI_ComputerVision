@@ -12,11 +12,12 @@ in the same pull request.
 
 from __future__ import annotations
 
+from datetime import time
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, Field, model_validator
+from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, model_validator
 
-SCHEMA_VERSION = "0.3.0"
+SCHEMA_VERSION = "0.4.0"
 
 
 # ---------------------------------------------------------------------------
@@ -200,3 +201,137 @@ class FireDetectResponse(BaseModel):
     image_id: str
     hazards: list[Hazard]
     processing_ms: float = Field(ge=0.0)
+
+
+# ---------------------------------------------------------------------------
+# HSE console (0.4.0): cameras, zone rules, alerts, decisions (alert-service)
+# See docs/product-vision.md, sections 5 and 7. Additions only: the models above are unchanged.
+# ---------------------------------------------------------------------------
+CameraStatus = Literal["online", "offline", "unknown"]
+Severity = Literal["danger", "warning"]
+AlertKind = Literal["missing_ppe", "forbidden_zone", "capacity", "vehicle_proximity"]
+AlertStatus = Literal["new", "seen", "escalated", "confirmed", "rejected", "closed"]
+Verdict = Literal["true_violation", "false_alarm"]
+FalseAlarmReason = Literal["ppe_worn", "not_a_person", "outside_zone", "blurry_image", "other"]
+CorrectiveAction = Literal["verbal_reminder", "task_stopped", "ppe_provided", "training", "other"]
+
+# Alert lifecycle (product vision 5.5): allowed status changes. "confirmed" and "rejected" are set by a Decision.
+ALERT_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "new": ("seen", "escalated"),
+    "escalated": ("seen",),
+    "seen": ("confirmed", "rejected"),
+    "confirmed": ("closed",),
+    "rejected": (),
+    "closed": (),
+}
+
+
+class CameraCreate(BaseModel):
+    name: str = Field(min_length=1)
+    url: str = Field(min_length=1, description="RTSP / HTTP stream URL or webcam index; credentials are masked "
+                                               "(***) in every response")
+    site: str = Field(min_length=1)
+    location: str | None = None
+    enabled: bool = True
+
+
+class Camera(CameraCreate):
+    id: str
+    status: CameraStatus = "unknown"
+    last_frame_at: AwareDatetime | None = None
+
+
+class ActiveHours(BaseModel):
+    """Time window in the site's local time; end < start spans midnight (e.g. 22:00 -> 06:00)."""
+    start: time
+    end: time
+    days: list[int] = Field(default_factory=lambda: list(range(7)), min_length=1,
+                            description="0 = Monday ... 6 = Sunday")
+
+    @model_validator(mode="after")
+    def _check(self) -> "ActiveHours":
+        if self.start == self.end:
+            raise ValueError("active hours: start and end must differ")
+        if any(d < 0 or d > 6 for d in self.days):
+            raise ValueError("active hours: days must be 0 (Monday) to 6 (Sunday)")
+        return self
+
+
+class ZoneRuleCreate(BaseModel):
+    """One zone drawn on a camera image, with the rules that apply inside it (at least one)."""
+    name: str = Field(min_length=1)
+    polygon: list[Point] = Field(min_length=3, description="pixels of the camera image")
+    required_ppe: list[PPEItem] = Field(default_factory=list, description="e.g. ['helmet', 'vest']")
+    forbidden: bool = False
+    max_persons: int | None = Field(default=None, ge=1)
+    min_vehicle_distance_m: float | None = Field(default=None, gt=0.0)
+    active_hours: ActiveHours | None = Field(default=None, description="null = always active")
+    enabled: bool = True
+
+    @model_validator(mode="after")
+    def _at_least_one_rule(self) -> "ZoneRuleCreate":
+        if not (self.required_ppe or self.forbidden or self.max_persons or self.min_vehicle_distance_m):
+            raise ValueError(f"zone '{self.name}': set at least one of required_ppe, forbidden, max_persons, "
+                             "min_vehicle_distance_m")
+        return self
+
+
+class ZoneRule(ZoneRuleCreate):
+    id: str
+    camera_id: str
+
+
+class Decision(BaseModel):
+    """A manager's verdict on an alert. A true violation records the corrective action, a false alarm its reason."""
+    verdict: Verdict
+    reason: FalseAlarmReason | None = None
+    action: CorrectiveAction | None = None
+    comment: str | None = None
+    by: str = Field(min_length=1, description="user who decided")
+    at: AwareDatetime
+
+    @model_validator(mode="after")
+    def _check(self) -> "Decision":
+        if self.verdict == "true_violation" and self.action is None:
+            raise ValueError("a true violation needs the corrective action")
+        if self.verdict == "false_alarm" and self.reason is None:
+            raise ValueError("a false alarm needs a reason")
+        return self
+
+
+class Alert(BaseModel):
+    """A violation seen on k of the last n analyses of a camera (k-of-n confirmation, default 3 of 5)."""
+    id: str
+    camera_id: str
+    rule_id: str
+    kind: AlertKind
+    severity: Severity
+    status: AlertStatus = "new"
+    person_track_id: int | None = None
+    missing: list[PPEItem] = Field(default_factory=list, description="kind missing_ppe: the missing items")
+    detail: str = Field(default="", description="human-readable summary, e.g. 'helmet missing in Lifting area'")
+    first_seen: AwareDatetime = Field(description="first analysis showing the violation")
+    confirmed_at: AwareDatetime = Field(description="when k of the last n analyses showed it: the alert is raised")
+    last_seen: AwareDatetime
+    snapshot: str = Field(description="URL of the annotated image")
+    crop: str | None = Field(default=None, description="URL of the close-up on the person")
+    decision: Decision | None = None
+
+    @model_validator(mode="after")
+    def _check(self) -> "Alert":
+        if not (self.first_seen <= self.confirmed_at <= self.last_seen):
+            raise ValueError("alert times must satisfy first_seen <= confirmed_at <= last_seen")
+        if self.kind == "missing_ppe" and not self.missing:
+            raise ValueError("a missing_ppe alert lists the missing items")
+        if self.status in ("confirmed", "closed") and (self.decision is None or self.decision.verdict != "true_violation"):
+            raise ValueError(f"status {self.status} needs a true_violation decision")
+        if self.status == "rejected" and (self.decision is None or self.decision.verdict != "false_alarm"):
+            raise ValueError("status rejected needs a false_alarm decision")
+        return self
+
+
+class Observation(BaseModel):
+    """What camera-worker sends to alert-service for each analysed frame (with the image, multipart)."""
+    camera_id: str
+    captured_at: AwareDatetime
+    analysis: AnalyzeResponse

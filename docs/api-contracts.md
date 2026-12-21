@@ -26,6 +26,7 @@ Source of truth for the models: [`shared/schemas.py`](../shared/schemas.py).
 | face-id-service (innovation) | 8004 | unassigned |
 | behavior-service (innovation) | 8005 | unassigned |
 | fire-service (innovation) | 8006 | unassigned |
+| alert-service (HSE console, 0.4.0) | 8007 | Mohamed Triki |
 | dashboard (Streamlit) | 8501 | shared |
 
 Each FastAPI service also serves interactive docs at `/docs` (Swagger UI) and its schema at `/openapi.json`.
@@ -287,6 +288,111 @@ One entry per (person, vehicle) pair.
 
 ---
 
+## alert-service (8007, HSE console)
+
+Cameras, zone rules, alerts and decisions of the HSE console ([product vision](product-vision.md), sections 5 and 7).
+camera-worker sends one `Observation` per analysed frame; the console and the notifier read and update the alerts.
+All times are ISO 8601 **with a time zone**. Ids are strings chosen by the service.
+
+| Route | Request | Response |
+|---|---|---|
+| `GET /v1/cameras` | | `Camera[]` |
+| `POST /v1/cameras` | `CameraCreate` (JSON) | `Camera`, 201 |
+| `GET /v1/cameras/{camera_id}` | | `Camera` (404 if unknown) |
+| `PATCH /v1/cameras/{camera_id}` | any `CameraCreate` field | `Camera` |
+| `DELETE /v1/cameras/{camera_id}` | | 204 (its rules too; its alerts are kept) |
+| `GET /v1/cameras/{camera_id}/rules` | | `ZoneRule[]` |
+| `POST /v1/cameras/{camera_id}/rules` | `ZoneRuleCreate` (JSON) | `ZoneRule`, 201 |
+| `PATCH /v1/rules/{rule_id}` | any `ZoneRuleCreate` field | `ZoneRule` |
+| `DELETE /v1/rules/{rule_id}` | | 204 |
+| `POST /v1/observations` | multipart: `image` (file), `observation` (JSON `Observation`) | `{"alerts": Alert[]}`: alerts raised or updated by this frame |
+| `GET /v1/alerts` | query: `status`, `camera_id`, `severity`, `since` (time), `limit` (default 50) | `Alert[]`, newest first |
+| `GET /v1/alerts/{alert_id}` | | `Alert` |
+| `POST /v1/alerts/{alert_id}/seen` | | `Alert` (`new` / `escalated` → `seen`) |
+| `POST /v1/alerts/{alert_id}/decision` | `Decision` (JSON) | `Alert` (`seen` → `confirmed` or `rejected`) |
+| `POST /v1/alerts/{alert_id}/close` | | `Alert` (`confirmed` → `closed`) |
+| `GET /v1/alerts/{alert_id}/snapshot.jpg`, `/crop.jpg` | | JPEG |
+
+A status change not allowed by `ALERT_TRANSITIONS` returns **409**. A camera `url` holding credentials is returned
+masked (`rtsp://***@10.0.0.5/stream1`): it is never sent back in clear.
+
+Alert lifecycle (product vision 5.5):
+
+```
+new --> seen --> confirmed (Decision: true_violation) --> closed
+ |        ^  \-> rejected  (Decision: false_alarm)
+ v        |
+escalated (no reaction within the escalation delay)
+```
+
+### `POST /v1/cameras`
+
+```json
+{ "name": "Grue nord", "url": "rtsp://user:pass@10.0.0.5/stream1", "site": "Chantier A", "location": "Aire de levage" }
+```
+
+**Response 201**: `Camera`
+
+```json
+{ "id": "cam-1", "name": "Grue nord", "url": "rtsp://***@10.0.0.5/stream1", "site": "Chantier A",
+  "location": "Aire de levage", "enabled": true, "status": "unknown", "last_frame_at": null }
+```
+
+### `POST /v1/cameras/{camera_id}/rules`
+
+```json
+{
+  "name": "Zone de levage",
+  "polygon": [[120, 340], [860, 320], [900, 700], [80, 710]],
+  "required_ppe": ["helmet", "vest"],
+  "forbidden": false,
+  "max_persons": null,
+  "min_vehicle_distance_m": 3.0,
+  "active_hours": { "start": "07:00:00", "end": "18:00:00", "days": [0, 1, 2, 3, 4, 5] }
+}
+```
+
+A rule needs at least one of `required_ppe`, `forbidden`, `max_persons`, `min_vehicle_distance_m` (else 422).
+`active_hours: null` = always active; `end` before `start` spans midnight.
+
+### `GET /v1/alerts/{alert_id}`
+
+```json
+{
+  "id": "al-20261221-0042", "camera_id": "cam-1", "rule_id": "r-3",
+  "kind": "missing_ppe", "severity": "warning", "status": "new",
+  "person_track_id": 7, "missing": ["helmet"],
+  "detail": "helmet missing in Zone de levage",
+  "first_seen": "2026-12-21T09:14:02+01:00",
+  "confirmed_at": "2026-12-21T09:14:05+01:00",
+  "last_seen": "2026-12-21T09:14:06+01:00",
+  "snapshot": "/v1/alerts/al-20261221-0042/snapshot.jpg",
+  "crop": "/v1/alerts/al-20261221-0042/crop.jpg",
+  "decision": null
+}
+```
+
+`kind` → `severity`: `forbidden_zone` and `vehicle_proximity` are `danger`; `missing_ppe` and `capacity` are
+`warning`. `confirmed_at` is when *k* of the last *n* analyses showed the violation (default 3 of 5): the alert does not
+exist before.
+
+### `POST /v1/alerts/{alert_id}/decision`
+
+```json
+{ "verdict": "true_violation", "action": "verbal_reminder", "comment": "rappel fait sur place",
+  "by": "chef.chantier", "at": "2026-12-21T09:16:40+01:00" }
+```
+
+```json
+{ "verdict": "false_alarm", "reason": "ppe_worn", "comment": "casque bien porté, mal vu de dos",
+  "by": "chef.chantier", "at": "2026-12-21T09:17:10+01:00" }
+```
+
+A true violation needs `action`; a false alarm needs `reason` (else 422). **Response 200**: the `Alert`, `status`
+`confirmed` or `rejected`, `decision` filled in.
+
+---
+
 ## Model reference
 
 | Model | Fields |
@@ -303,6 +409,16 @@ One entry per (person, vehicle) pair.
 | `Behavior` | `person_id: int \| null`, `label: "phone" \| "cigarette"`, `box: Box`, `score: float` |
 | `Hazard` | `label: "fire" \| "smoke"`, `box: Box`, `score: float`, `level: "warning" \| "danger"` |
 | `AnalyzeResponse` | `image_id`, `persons`, `ppe`, `vehicles`, `proximity`, `zones`, `identities`, `behaviors`, `hazards`, `warnings: str[]`, `processing_ms` |
+| `CameraCreate` | `name: str`, `url: str`, `site: str`, `location: str \| null`, `enabled: bool = true` |
+| `Camera` | `CameraCreate` + `id: str`, `status: "online" \| "offline" \| "unknown"`, `last_frame_at: time \| null` |
+| `ActiveHours` | `start: "HH:MM:SS"`, `end: "HH:MM:SS"`, `days: int[]` (0 = Monday … 6 = Sunday, default all) |
+| `ZoneRuleCreate` | `name: str`, `polygon: Point[] (≥3)`, `required_ppe: PPEItem[]`, `forbidden: bool`, `max_persons: int \| null`, `min_vehicle_distance_m: float \| null`, `active_hours: ActiveHours \| null`, `enabled: bool` |
+| `ZoneRule` | `ZoneRuleCreate` + `id: str`, `camera_id: str` |
+| `Decision` | `verdict: "true_violation" \| "false_alarm"`, `reason: "ppe_worn" \| "not_a_person" \| "outside_zone" \| "blurry_image" \| "other" \| null`, `action: "verbal_reminder" \| "task_stopped" \| "ppe_provided" \| "training" \| "other" \| null`, `comment: str \| null`, `by: str`, `at: time` |
+| `Alert` | `id`, `camera_id`, `rule_id`, `kind: "missing_ppe" \| "forbidden_zone" \| "capacity" \| "vehicle_proximity"`, `severity: "danger" \| "warning"`, `status: "new" \| "seen" \| "escalated" \| "confirmed" \| "rejected" \| "closed"`, `person_track_id: int \| null`, `missing: PPEItem[]`, `detail: str`, `first_seen`, `confirmed_at`, `last_seen`, `snapshot: str`, `crop: str \| null`, `decision: Decision \| null` |
+| `Observation` | `camera_id: str`, `captured_at: time`, `analysis: AnalyzeResponse` |
 
-Schema version: `0.3.0` (`SCHEMA_VERSION`, returned by `/health`). 0.3.0 adds `PPEDetection.item`,
+Schema version: `0.4.0` (`SCHEMA_VERSION`, returned by `/health`). 0.4.0 adds the HSE console models (`Camera`,
+`ZoneRule`, `Alert`, `Decision`, `Observation` and their enums), used by alert-service only: no existing model
+changes. Earlier: 0.3.0 adds `PPEDetection.item`,
 `PPEResult.missing` and `PPEResult.not_seen`, all optional with defaults: clients of 0.2.0 keep working.
