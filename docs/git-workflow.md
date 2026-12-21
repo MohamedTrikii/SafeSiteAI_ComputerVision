@@ -25,6 +25,41 @@ feature/<module>  --PR-->  develop  --PR at the end of a module-->  main
 * When a module is finished (tested, `docker compose up` works), its owner opens a PR **`develop` → `main`**.
 * `main` was reset to the initial skeleton (commit `1ebdde2`) on 2026-12-21; all earlier work is in `develop`. The
   previous `main` is kept as the tag `backup/main-2026-12-21`.
+* `develop` is the **default branch** on GitHub: new PRs target it, and `Closes #N` closes the issue when the PR is
+  merged into `develop`.
+
+## Steps on `main`
+
+`main` holds the project as a numbered list of finished steps, one merge per step. Read it with
+`git log --first-parent --oneline main`.
+
+| Step | Content | Merged when |
+|---|---|---|
+| 0 | Project skeleton (`1ebdde2`) | done, tag `etape-0` |
+| 1 | Setup: API contracts, docker-compose with health checks, board (#1–#4) | #2, #3, #4 closed |
+| 2 | PPE module: model + ppe-service | final PPE model chosen and merged into `develop` |
+| 3 | Vehicle module | module finished |
+| 4 | Person module | module finished |
+| 5 | Integration: orchestrator + dashboard | end to end `docker compose up` test passes |
+| 6 | Innovations: fire, behavior, face-id | each finished innovation |
+
+The order can change (a step is merged when it is finished), the number follows the merge order.
+
+Merging a step:
+
+1. Check on `develop`: tests pass, `docker compose up` works, `/health` OK on every service.
+2. Open a PR **`develop` → `main`** titled `Étape N — <module>`, description:
+   * **Livré** : what the step adds (services, models, docs);
+   * **Résultats** : metrics, with a link to the doc (e.g. `docs/ppe-model.md`);
+   * **Tester** : the commands to run;
+   * **Issues** : the issues closed during the step.
+3. 1 approval, then **Create a merge commit** (not squash: `main` keeps one merge commit per step, `develop` keeps the
+   detail).
+4. Tag the merge and publish it as a GitHub release:
+   `git tag -a etape-N -m "Étape N — <module>" && git push origin etape-N`, then
+   `gh release create etape-N --title "Étape N — <module>" --notes-from-tag`.
+
+Feature PRs into `develop` are squashed (one commit per PR, as before).
 
 ## Every day
 
@@ -58,7 +93,7 @@ Types: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`. Scopes: `ppe`, `vehic
   the issue closes and its card moves to **Done** on the *SafeSiteAI Board* automatically.
 * Move your card to **In Progress** when you start, **In Review** when the PR is open.
 * Fill the PR template: what changed, how it was tested, metrics / screenshots for model work.
-* 1 approval from another member. The author merges (squash) after approval and green checks.
+* 1 approval from another member. The author merges (squash into `develop`) after approval and green checks.
 
 ## Never commit
 
