@@ -335,7 +335,8 @@ escalated (no reaction within the escalation delay)
 
 ```json
 { "id": "cam-1", "name": "Grue nord", "url": "rtsp://***@10.0.0.5/stream1", "site": "Chantier A",
-  "location": "Aire de levage", "enabled": true, "status": "unknown", "last_frame_at": null }
+  "location": "Aire de levage", "enabled": true, "analysis_interval_s": 3.0, "status": "unknown",
+  "last_frame_at": null }
 ```
 
 ### `POST /v1/cameras/{camera_id}/rules`
@@ -409,7 +410,7 @@ A true violation needs `action`; a false alarm needs `reason` (else 422). **Resp
 | `Behavior` | `person_id: int \| null`, `label: "phone" \| "cigarette"`, `box: Box`, `score: float` |
 | `Hazard` | `label: "fire" \| "smoke"`, `box: Box`, `score: float`, `level: "warning" \| "danger"` |
 | `AnalyzeResponse` | `image_id`, `persons`, `ppe`, `vehicles`, `proximity`, `zones`, `identities`, `behaviors`, `hazards`, `warnings: str[]`, `processing_ms` |
-| `CameraCreate` | `name: str`, `url: str`, `site: str`, `location: str \| null`, `enabled: bool = true` |
+| `CameraCreate` | `name: str`, `url: str`, `site: str`, `location: str \| null`, `enabled: bool = true`, `analysis_interval_s: float = 3.0` (0.2 to 3600) |
 | `Camera` | `CameraCreate` + `id: str`, `status: "online" \| "offline" \| "unknown"`, `last_frame_at: time \| null` |
 | `ActiveHours` | `start: "HH:MM:SS"`, `end: "HH:MM:SS"`, `days: int[]` (0 = Monday … 6 = Sunday, default all) |
 | `ZoneRuleCreate` | `name: str`, `polygon: Point[] (≥3)`, `required_ppe: PPEItem[]`, `forbidden: bool`, `max_persons: int \| null`, `min_vehicle_distance_m: float \| null`, `active_hours: ActiveHours \| null`, `enabled: bool` |
