@@ -65,7 +65,9 @@ Merging a step:
    `git tag -a etape-N -m "Étape N — <module>" && git push origin etape-N`, then
    `gh release create etape-N --title "Étape N — <module>" --notes-from-tag`.
 
-Feature PRs into `develop` are squashed (one commit per PR, as before).
+Feature PRs into `develop` are squashed (one commit per PR, as before). **Exception**: when another branch is
+built on top of the PR's branch (e.g. `feature/ppe-v3` on `feature/ppe-v2`), merge it with **a merge commit**:
+a squash would make the next PR conflict on every file both branches touch (PR #20 was merged this way).
 
 ## Every day
 
