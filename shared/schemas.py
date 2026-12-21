@@ -12,10 +12,10 @@ in the same pull request.
 
 from __future__ import annotations
 
-from datetime import time
+from datetime import date, time
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, model_validator
+from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, computed_field, model_validator
 
 SCHEMA_VERSION = "0.4.0"
 
@@ -337,3 +337,22 @@ class Observation(BaseModel):
     camera_id: str
     captured_at: AwareDatetime
     analysis: AnalyzeResponse
+
+
+class ZoneDayStats(BaseModel):
+    """Counters of one zone rule for one day (site time zone): the denominator of the compliance rate.
+
+    ``person_checks`` counts each person inside the zone on each analysis; ``violations`` those of them breaking a
+    person rule (missing PPE, forbidden zone, vehicle too close), before k-of-n confirmation.
+    """
+    camera_id: str
+    rule_id: str
+    day: date
+    analyses: int = Field(ge=0)
+    person_checks: int = Field(ge=0)
+    violations: int = Field(ge=0)
+
+    @computed_field
+    @property
+    def compliance_rate(self) -> float | None:
+        return None if not self.person_checks else round(1 - self.violations / self.person_checks, 4)

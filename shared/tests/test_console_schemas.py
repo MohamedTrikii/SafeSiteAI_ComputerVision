@@ -138,3 +138,13 @@ def test_camera_analysis_interval():
     assert CameraCreate(name="c", url="rtsp://x", site="A").analysis_interval_s == 3.0
     with pytest.raises(ValidationError):
         CameraCreate(name="c", url="rtsp://x", site="A", analysis_interval_s=0.1)
+
+
+def test_zone_day_stats_compliance():
+    from datetime import date
+
+    from shared.schemas import ZoneDayStats
+    s = ZoneDayStats(camera_id="c", rule_id="r", day=date(2026, 12, 21), analyses=10, person_checks=40, violations=6)
+    assert s.compliance_rate == 0.85 and s.model_dump()["compliance_rate"] == 0.85
+    assert ZoneDayStats(camera_id="c", rule_id="r", day=date(2026, 12, 21), analyses=3, person_checks=0,
+                        violations=0).compliance_rate is None

@@ -97,3 +97,16 @@ def violations(rules: list[ZoneRule], analysis: AnalyzeResponse, at: datetime, t
             out.append(Violation(rule_id=rule.id, kind="capacity", subject="zone",
                                  detail=f"{len(people)} persons in {rule.name} (maximum {rule.max_persons})"))
     return out
+
+
+def zone_checks(rules: list[ZoneRule], analysis: AnalyzeResponse, at: datetime, tz: ZoneInfo,
+                found: list[Violation]) -> dict[str, tuple[int, int]]:
+    """Per active rule: (persons inside the zone, persons inside breaking a person rule) on this analysis."""
+    out = {}
+    for rule in rules:
+        if not rule.enabled or not is_active(rule.active_hours, at, tz):
+            continue
+        inside_n = sum(1 for p in analysis.persons if inside(foot_point(p.box), rule.polygon))
+        bad = {v.subject for v in found if v.rule_id == rule.id and v.kind != "capacity"}
+        out[rule.id] = (inside_n, len(bad))
+    return out

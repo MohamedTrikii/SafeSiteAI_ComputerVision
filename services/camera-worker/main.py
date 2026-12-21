@@ -2,7 +2,8 @@
 
 Reads the cameras from alert-service, analyses the newest frame of each one with the orchestrator at the camera's
 interval, and posts the result to alert-service. HTTP only for Docker and the console: ``GET /health`` and
-``GET /v1/status`` (one entry per running camera loop).
+``GET /v1/status`` (one entry per running camera loop),
+``GET /v1/cameras/{id}/frame.jpg`` (newest analysed frame, for the zone editor).
 
 Environment          Default                        Meaning
 -------------------  -----------------------------  ------------------------------------------------------------
@@ -21,7 +22,7 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Response
 
 from shared.schemas import HealthResponse
 from worker import CameraLoop, Clients, Supervisor
@@ -67,6 +68,14 @@ def create_app(supervisor: Supervisor | None = None) -> FastAPI:
     @app.get("/v1/status")
     def status():
         return sup.status()
+
+    @app.get("/v1/cameras/{camera_id}/frame.jpg")
+    def latest_frame(camera_id: str):
+        """Newest analysed frame of a camera: background of the console's zone editor (no stream URL needed)."""
+        loop = sup.loops.get(camera_id)
+        if loop is None or loop.last_jpeg is None:
+            raise HTTPException(404, f"no frame yet for camera {camera_id}")
+        return Response(loop.last_jpeg, media_type="image/jpeg")
 
     return app
 
