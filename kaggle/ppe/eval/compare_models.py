@@ -1,15 +1,15 @@
-"""Compare two PPE models (v2, v3) on the same images, from the ``predictions.pt`` of their training runs.
+"""Compare two PPE models (v2 against v3 or v4) on the same images, from the ``predictions.pt`` of their training runs.
 
 The sources do not label the same items (Hard Hat Workers never labels vests), so each class is counted only on the
-images whose source labels it. That list (``annotated``) comes from the 12-class run and is applied to both models.
-Images are paired by source and helmet / vest boxes; the 12-class images without such a box are left out.
+images whose source labels it. That list (``annotated``) comes from the second run (v3 or v4) and is applied to both models.
+Images are paired by source and helmet / vest boxes; the second run's images without such a box are left out.
 
 Each model is measured at its single checkpoint threshold, then at one threshold per class, chosen on val only:
 the best F2 for a missing item (recall counts more: a miss is a missed alert), the best F1 for a worn one.
 
     py kaggle/ppe/eval/compare_models.py ../kaggle-out/train-v4 ../kaggle-out/train-v5
 
-CPU only, about one minute. The second folder must be a 12-class run.
+CPU only, about one minute. The second folder must be a run of the v3 data (12 classes, or 4 for v4).
 """
 
 import argparse
@@ -109,7 +109,7 @@ def show(name, m):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("first")
-    ap.add_argument("second", help="12-class run")
+    ap.add_argument("second", help="run on the v3 data (v3 or v4): its gts carry `annotated`")
     ap.add_argument("--json", help="write the results to this file")
     args = ap.parse_args()
     a, b = load(args.first), load(args.second)

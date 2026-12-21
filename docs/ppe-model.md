@@ -70,7 +70,8 @@ v3 run 2, other missing items (all test images, one threshold per class): boots 
   80 % of the missing items in the test set. v3 run 2 matches v2 overall (recall 0.889 against 0.883, same
   precision 0.765), but a 9-box gain out of 1,634 is too small to justify the swap, and it misses more bare heads.
 * **v3 run 2** is kept as the six-item demonstrator (boots and gloves usable, masks and goggles off).
-* To take the best of both in one model, the next candidate is a **4-class model trained like v3**: v2's classes and
+* To take the best of both in one model, the next candidate is a **4-class model trained like v3, without the
+  ppe102 source** ([Model v4: plan](#model-v4-plan), cause in [Why v3 misses more bare heads](#why-v3-misses-more-bare-heads)): v2's classes and
   `no_helmet` performance, with the federated loss and the corrected labels that gave v3 its `no_vest` gain. Its
   deployment rule is the same: not lower than v2 on recall nor on precision, and no loss on `no_helmet`.
 
@@ -436,7 +437,44 @@ goggles fix worked).
 1. **Keep v2 only** (current): helmet and vest, best on bare heads, the cheapest on CPU.
 2. **v3 for boots and gloves, v2 for helmet and vest**: two models per image, about twice the CPU time (4.4 s + 4.6 s
    per image on 4 cores), so only for snapshots, not live video on CPU.
-
-Chosen on 2026-12-20: option 1, see [Decision and next steps](#decision-and-next-steps).
 3. **v3 only**: one model for six items, at the cost of the bare-head recall (0.910 against 0.939). Masks and goggles
    must stay off (`PPE_REQUIRED`) until their data improves.
+
+Chosen on 2026-12-20: option 1, see [Decision and next steps](#decision-and-next-steps).
+
+### Why v3 misses more bare heads
+
+On the 1,565 common test images v3 misses 117 bare heads against 80 for v2, for every cause (not detected 40 / 26,
+badly placed 30 / 24, taken for a helmet 26 / 20, score under the threshold 21 / 10) and on every test source
+(Construction-PPE 40 / 23, PPE-Unified 31 / 22, Hard Hat Workers 26 / 19, Construction Site Safety 20 / 16).
+The cause is in the training data, not in one kind of image:
+
+* **ppe102**, a source added for v3 and used for training only, holds **10,896 of the 19,510 train `no_helmet` boxes
+  (56 %**, local copy of the prep data). Its `no_helmet` box covers the **hair only**, a flat strip on top of the head: median height / width
+  0.53, against 1.23 in Hard Hat Workers and 1.74 in PPE-Unified, whose box holds the whole head.
+* Its images are offices, labs and selfies of people wearing face masks, not construction sites.
+
+v3 thus learned two meanings of "bare head", and the one from ppe102 dominates. This is the most likely cause; only a
+training run without ppe102 can confirm it: that is model v4.
+
+## Model v4: plan
+
+Goal: the best of v2 and v3 in one model, v2's bare-head recall with v3's missing-vest recall.
+
+| | v2 | v3 run 2 | **v4** |
+|---|---|---|---|
+| Classes | 4 | 12 | **4**: helmet, vest, no_helmet, no_vest |
+| Sources (train) | hhw, ppeu, ucppe, css | + ppe102, siabar | **hhw, ppeu, ucppe, css** (`EXCLUDE_SOURCES`) |
+| PPE-Unified labels | one group for source C | group per file family (fixed) | **fixed**, as v3 |
+| Partial labels (federated loss) | no: unlabelled vests learned as background | yes | **yes** |
+| Camera augmentation | no | yes | **yes** |
+| Anchors | default (32 px on P2) | 16 + 32 px on P2 | **default** (6 % of helmet / vest boxes under 32 px) |
+| Epochs | 11 (one session) | 12 (two sessions) | **12, one session** (about 40 min each, ~9,900 train images) |
+
+Same notebook, `train_ppe.ipynb`, on the v3 data (prep v6) cut down by `KEEP_CLASSES` and `EXCLUDE_SOURCES`; kernel
+`mtrikii/safesiteai-ppe-v4-training`. Checked locally on a small sample (CPU, 2 epochs): ppe102 and siabar images and
+images without a helmet or vest box are dropped, the 4 classes and the default anchors are used.
+
+**Deployment rule** (set before training): v4 replaces v2 only if, on the same 1,565 test images
+([`compare_models.py`](../kaggle/ppe/eval/compare_models.py)), its missing helmet + vest recall and precision are both
+at least v2's (0.883 / 0.765) **and** its `no_helmet` recall is at least v2's (0.939) minus 0.01.

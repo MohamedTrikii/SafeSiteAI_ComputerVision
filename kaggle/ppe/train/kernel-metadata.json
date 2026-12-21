@@ -1,6 +1,6 @@
 {
-  "id": "mtrikii/safesiteai-ppe12-training",
-  "title": "safesiteai-ppe12-training",
+  "id": "mtrikii/safesiteai-ppe-v4-training",
+  "title": "safesiteai-ppe-v4-training",
   "code_file": "train_ppe.ipynb",
   "language": "python",
   "kernel_type": "notebook",
