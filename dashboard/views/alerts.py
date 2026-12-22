@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 
 import streamlit as st
 
-from common import console, user
+from common import console, stop_on, user
 from console_client import ConsoleError
 from indicators import ACTION, ITEM, KIND, OPEN, REASON, SEVERITY, STATUS, queue
 
@@ -45,8 +45,7 @@ try:
     alerts = api.alerts(limit=500, severity={"Danger": "danger", "Avertissement": "warning"}.get(severity))
     cams = {c["id"]: c["name"] for c in api.cameras()}
 except ConsoleError as e:
-    st.error(str(e))
-    st.stop()
+    stop_on(e)
 
 if show == "À traiter":
     alerts = [a for a in alerts if a["status"] in OPEN]

@@ -23,42 +23,64 @@ PERSON_COLORS = {
 LEVEL_RANK = {"danger": 0, "warning": 1}
 
 
+ITEM_FR = {"helmet": "casque", "vest": "gilet", "gloves": "gants", "goggles": "lunettes", "boots": "chaussures",
+           "mask": "masque"}
+LEVEL_FR = {"danger": "danger", "warning": "attention"}
+TYPE_FR = {"PPE": "EPI", "Vehicle": "Engin", "Zone": "Zone", "Hazard": "Risque", "Behaviour": "Comportement"}
+
+
+def _items(items: list[str]) -> str:
+    return " et ".join(ITEM_FR.get(i, i) for i in items)
+
+
 def alerts_of(res: dict) -> list[dict]:
-    """One row per alert in an AnalyzeResponse, most severe first."""
+    """One row per alert in an AnalyzeResponse, most severe first (keys: level, type, message)."""
     rows = []
     for x in res["ppe"]:
         # missing / not_seen: contract 0.3.0, filled by a model that tells the items apart (v2 and later)
         if x["status"] == "non_compliant":
-            what = " and ".join(x.get("missing") or []) or "helmet or vest"
-            rows.append({"level": "danger", "type": "PPE", "message": f"person {x['person_id']}: {what} missing"})
+            what = _items(x.get("missing") or []) or "casque ou gilet"
+            rows.append({"level": "danger", "type": "PPE", "message": f"personne {x['person_id']} : {what} manquant"})
         elif x["status"] == "to_verify":
-            what = " and ".join(x.get("not_seen") or [])
+            what = _items(x.get("not_seen") or [])
             rows.append({"level": "warning", "type": "PPE",
-                         "message": f"person {x['person_id']}: " + (f"{what} not seen, to verify" if what else "PPE to verify")})
+                         "message": f"personne {x['person_id']} : " + (f"{what} non vu, à vérifier" if what
+                                                                        else "EPI à vérifier")})
     for x in res["proximity"]:
         if x["level"] != "safe":
             rows.append({"level": x["level"], "type": "Vehicle",
-                         "message": f"person {x['person_id']} at {x['distance_m']} m from vehicle {x['vehicle_id']}"})
+                         "message": f"personne {x['person_id']} à {x['distance_m']} m de l'engin {x['vehicle_id']}"})
     for z in res["zones"]:
         if z["alert"]:
-            msg = (f"{z['count']} person(s) in forbidden zone" if z["type"] == "forbidden"
-                   else f"{z['count']} person(s), limit {z['max']}")
+            msg = (f"{z['count']} personne(s) en zone interdite" if z["type"] == "forbidden"
+                   else f"{z['count']} personne(s), maximum {z['max']}")
             rows.append({"level": "danger" if z["type"] == "forbidden" else "warning", "type": "Zone",
-                         "message": f"{z['zone']}: {msg}"})
+                         "message": f"{z['zone']} : {msg}"})
     for h in res.get("hazards", []):
         rows.append({"level": h["level"], "type": "Hazard", "message": f"{h['label']} ({h['score']:.2f})"})
     for b in res.get("behaviors", []):
-        who = f"person {b['person_id']}" if b.get("person_id") is not None else "unassigned"
-        rows.append({"level": "warning", "type": "Behaviour", "message": f"{who}: {b['label']}"})
+        who = f"personne {b['person_id']}" if b.get("person_id") is not None else "non attribué"
+        rows.append({"level": "warning", "type": "Behaviour", "message": f"{who} : {b['label']}"})
     return sorted(rows, key=lambda r: LEVEL_RANK.get(r["level"], 2))
+
+
+def table(rows: list[dict]) -> list[dict]:
+    """Alert or event rows with French column names and values, for display."""
+    out = []
+    for r in rows:
+        row = {"Heure": r["time"]} if "time" in r else {}
+        row.update({"Niveau": LEVEL_FR.get(r["level"], r["level"]), "Type": TYPE_FR.get(r["type"], r["type"]),
+                    "Message": r["message"]})
+        out.append(row)
+    return out
 
 
 def counters(res: dict) -> dict[str, int]:
     return {
-        "Persons": len(res["persons"]),
-        "No PPE": sum(1 for x in res["ppe"] if x["status"] == "non_compliant"),
-        "Danger": sum(1 for x in res["proximity"] if x["level"] == "danger"),
-        "Zone alerts": sum(1 for x in res["zones"] if x["alert"]),
+        "Personnes": len(res["persons"]),
+        "Sans EPI": sum(1 for x in res["ppe"] if x["status"] == "non_compliant"),
+        "Danger engin": sum(1 for x in res["proximity"] if x["level"] == "danger"),
+        "Zones en alerte": sum(1 for x in res["zones"] if x["alert"]),
     }
 
 
@@ -71,7 +93,7 @@ def draw(img: Image.Image, res: dict, zones_cfg: list[dict]) -> Image.Image:
         d.polygon([tuple(p) for p in z["polygon"]], outline=COLORS[z["type"]], width=3)
     for p in res["persons"]:
         color = PERSON_COLORS.get(status_by_person.get(p["id"]), COLORS["person"])
-        label = f"person {p['id']}" if p.get("track_id") is None else f"person {p['id']} #{p['track_id']}"
+        label = f"personne {p['id']}" if p.get("track_id") is None else f"personne {p['id']} #{p['track_id']}"
         d.rectangle(p["box"], outline=color, width=3)
         d.text((p["box"][0] + 3, p["box"][1] + 3), label, fill=color)
     for r in res["ppe"]:

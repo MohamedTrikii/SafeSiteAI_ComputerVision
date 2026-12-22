@@ -7,6 +7,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY *.py ./
 COPY views/ ./views/
+COPY .streamlit/ ./.streamlit/
 
 EXPOSE 8501
 HEALTHCHECK --interval=10s --timeout=3s --start-period=15s --retries=5 \

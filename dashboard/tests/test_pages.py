@@ -193,3 +193,14 @@ def test_sources_page_says_results_are_simulated(fake):
     at = run("views/sources.py")
     assert "Résultats simulés" in at.warning[0].value
     assert at.toggle[0].value is False
+
+
+def test_page_explains_a_stopped_service(fake, monkeypatch):
+    from console_client import Unreachable
+
+    def down(self, **kw):
+        raise Unreachable("Alertes : service injoignable (http://localhost:8007).")
+    monkeypatch.setattr(FakeConsole, "alerts", down)
+    at = run(None)
+    assert not at.error                                      # an explanation, not a red error
+    assert any("console complète" in m.value for m in at.markdown)
