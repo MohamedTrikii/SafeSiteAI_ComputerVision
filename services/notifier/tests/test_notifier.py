@@ -190,17 +190,18 @@ def test_decision_from_telegram(ctx):
     add(client, name="Karim", telegram_chat_id=12)
     fake.alerts["al-1"] = alert()
     svc.poll(NOW)
-    press(svc, 11, "ok:al-1")
-    assert tg.edits[-1] == (11, 101, msg.second_step("ok", "al-1"))
-    press(svc, 11, "back:al-1")
-    assert tg.edits[-1] == (11, 101, msg.first_step("al-1"))
-    press(svc, 11, "a:verbal_reminder:al-1")
+    sami, karim = ({m["chat"]: m["id"] for m in tg.sent}[c] for c in (11, 12))    # message ids (order varies)
+    press(svc, 11, "ok:al-1", sami)
+    assert tg.edits[-1] == (11, sami, msg.second_step("ok", "al-1"))
+    press(svc, 11, "back:al-1", sami)
+    assert tg.edits[-1] == (11, sami, msg.first_step("al-1"))
+    press(svc, 11, "a:verbal_reminder:al-1", sami)
     (aid, body), = fake.decisions
     assert aid == "al-1" and body["verdict"] == "true_violation" and body["action"] == "verbal_reminder"
     assert body["by"] == "Sami"
     assert tg.answers[-1] == "✅ Vraie infraction (Rappel oral) : décidé par Sami"
-    assert {(c, m) for c, m, k in tg.edits if k is None} == {(11, 101), (12, 102)}   # buttons gone everywhere
-    press(svc, 12, "r:ppe_worn:al-1", message_id=102)                             # too late
+    assert {(c, m) for c, m, k in tg.edits if k is None} == {(11, sami), (12, karim)}   # buttons gone everywhere
+    press(svc, 12, "r:ppe_worn:al-1", karim)                                      # too late
     assert tg.answers[-1] == "Déjà traitée : ✅ Vraie infraction (Rappel oral) : décidé par Sami"
     assert len(fake.decisions) == 1
 
