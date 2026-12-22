@@ -141,6 +141,8 @@ services:
       ALERT_SERVICE_URL: http://alert-service:8007   # HSE console pages (#28)
       CAMERA_WORKER_URL: http://camera-worker:8009
       NOTIFIER_URL: http://notifier:8008             # page Notifications (#27)
+      PPE_SERVICE_URL: http://ppe-service:8002       # page Test PPE
+      SIMULATED_SERVICES: person,vehicle,behavior,fire,face-id   # stubs: remove a name when its model ships
     depends_on:
       orchestrator: { condition: service_healthy }
       alert-service: { condition: service_healthy }

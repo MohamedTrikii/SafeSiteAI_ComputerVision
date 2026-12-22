@@ -15,9 +15,9 @@ import streamlit as st
 from PIL import Image
 
 from client import AnalyzeError
-from common import ORCHESTRATOR_URL, console, orchestrator
+from common import ORCHESTRATOR_URL, SIMULATED, console, orchestrator
 from console_client import ConsoleError
-from render import EventLog, alerts_of, counters, draw
+from render import EventLog, alerts_of, counters, draw, real_only
 from stream import LiveSource, VideoFile, parse_source
 
 MAX_EVENTS_SHOWN = 200
@@ -26,6 +26,15 @@ st.title("Sources")
 st.caption(f"Orchestrator: {ORCHESTRATOR_URL}")
 
 orch = orchestrator()
+
+if SIMULATED:
+    st.warning(
+        "**Résultats simulés.** Ces services répondent encore avec des résultats fixes (stubs), les mêmes pour "
+        f"toute image : **{', '.join(sorted(SIMULATED))}**. Leurs résultats, et ceux qui en dépendent (EPI par "
+        "personne, zones, proximité), sont masqués. Pour voir le vrai modèle EPI sur une image : page **Test PPE**.")
+    show_simulated = st.toggle("Afficher quand même les résultats simulés", value=False)
+else:
+    show_simulated = True
 
 
 def stop_live() -> None:
@@ -56,6 +65,8 @@ def layout() -> dict:
 
 
 def show(slots: dict, img: Image.Image, res: dict, zones_cfg: list[dict], status: str) -> list[dict]:
+    if not show_simulated:
+        res = real_only(res, SIMULATED)
     slots["image"].image(draw(img, res, zones_cfg), width="stretch")
     slots["status"].caption(status)
     with slots["metrics"].container():
