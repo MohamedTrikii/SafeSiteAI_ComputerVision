@@ -116,6 +116,8 @@ if mode == "Image":
                 res = orch.analyze(img, filename)
         except AnalyzeError as e:
             st.error(str(e))
+            st.page_link("views/ppe_test.py", label="Sans Docker : tester le modèle EPI seul (Test PPE)",
+                         icon=":material/engineering:")
             st.stop()
         slots = layout()
         show(slots, img, res, load_zones(), f"Analysée en {res['processing_ms']:.0f} ms · image {res['image_id']}")

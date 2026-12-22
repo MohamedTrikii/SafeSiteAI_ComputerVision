@@ -9,7 +9,7 @@ from datetime import date, timedelta
 
 import streamlit as st
 
-from common import console
+from common import console, stop_on
 from console_client import ConsoleError
 from indicators import compliance, false_alarm_reasons, field_precision, reaction_minutes
 
@@ -25,8 +25,7 @@ try:
     cam_names = {c["id"]: c["name"] for c in cams}
     rule_names = {r["id"]: f"{r['name']} ({c['name']})" for c in cams for r in api.rules(c["id"])}
 except ConsoleError as e:
-    st.error(str(e))
-    st.stop()
+    stop_on(e)
 
 
 def pct(x):

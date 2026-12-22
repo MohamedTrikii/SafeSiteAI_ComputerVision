@@ -6,7 +6,7 @@ import requests
 import streamlit as st
 
 from client import Orchestrator, PPEService
-from console_client import Console
+from console_client import Console, ConsoleError, Unreachable
 
 ORCHESTRATOR_URL = os.getenv("ORCHESTRATOR_URL", "http://localhost:8000").rstrip("/")
 ALERT_SERVICE_URL = os.getenv("ALERT_SERVICE_URL", "http://localhost:8007").rstrip("/")
@@ -58,3 +58,16 @@ def service_status() -> dict[str, bool]:
         except requests.RequestException:
             up[name] = False
     return up
+
+
+def stop_on(e: ConsoleError) -> None:
+    """Show why the page cannot load and stop it. A service that is not started gets an explanation, not an error."""
+    if isinstance(e, Unreachable):
+        with st.container(border=True):
+            st.markdown("#### :material/power_off: Cette page a besoin de la console complète")
+            st.markdown(f"{e}\n\nLancez **`start.bat docker`** (Docker Desktop ouvert) pour les alertes, les caméras, "
+                        "les indicateurs et les notifications. Le modèle EPI seul fonctionne sans Docker :")
+            st.page_link("views/ppe_test.py", label="Ouvrir Test PPE", icon=":material/engineering:")
+    else:
+        st.error(str(e))
+    st.stop()

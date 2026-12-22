@@ -10,7 +10,7 @@ import time
 import streamlit as st
 from PIL import Image, ImageDraw
 
-from common import console
+from common import console, stop_on
 from console_client import ConsoleError
 from indicators import DAYS, ITEM, parse_points
 from stream import LiveSource, parse_source
@@ -55,8 +55,7 @@ def preview(img: Image.Image, polygons: list[tuple[list[list[float]], tuple]], g
 try:
     cams = api.cameras()
 except ConsoleError as e:
-    st.error(str(e))
-    st.stop()
+    stop_on(e)
 
 with st.expander("Ajouter une caméra", expanded=not cams):
     with st.form("add-camera"):
@@ -128,8 +127,7 @@ st.subheader("Zones et règles")
 try:
     rules = api.rules(cid)
 except ConsoleError as e:
-    st.error(str(e))
-    st.stop()
+    stop_on(e)
 
 background = None
 try:

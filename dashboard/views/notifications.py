@@ -8,7 +8,7 @@ from datetime import datetime
 
 import streamlit as st
 
-from common import console
+from common import console, stop_on
 from console_client import ConsoleError
 
 LEVEL = {1: "1 · Chef de chantier", 2: "2 · Responsable HSE (escalade)", 3: "3 · Direction (2e escalade)"}
@@ -24,8 +24,7 @@ try:
     recipients = api.recipients()
     cameras = api.cameras()
 except ConsoleError as e:
-    st.error(str(e))
-    st.stop()
+    stop_on(e)
 
 cam_name = {c["id"]: c["name"] for c in cameras}
 c1, c2 = st.columns(2)

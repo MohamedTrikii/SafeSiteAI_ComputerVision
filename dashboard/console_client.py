@@ -15,6 +15,10 @@ class ConsoleError(Exception):
     """Readable message for the console."""
 
 
+class Unreachable(ConsoleError):
+    """The service does not answer at all (not started, e.g. light mode)."""
+
+
 class Console:
     def __init__(self, alert_url: str, worker_url: str, notifier_url: str = "http://localhost:8008",
                  timeout_s: float = 10) -> None:
@@ -27,7 +31,7 @@ class Console:
         try:
             r = self.http.request(method, url, timeout=self.timeout_s, **kw)
         except requests.ConnectionError as e:
-            raise ConsoleError(f"{what} : service injoignable ({url.split('/v1')[0]}). "
+            raise Unreachable(f"{what} : service injoignable ({url.split('/v1')[0]}). "
                                "Console complète : start.bat docker. En mode léger (start.bat), seule la page "
                                "Test PPE fonctionne.") from e
         except requests.Timeout as e:
