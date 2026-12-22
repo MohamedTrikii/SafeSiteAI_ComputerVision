@@ -27,6 +27,7 @@ Source of truth for the models: [`shared/schemas.py`](../shared/schemas.py).
 | behavior-service (innovation) | 8005 | unassigned |
 | fire-service (innovation) | 8006 | unassigned |
 | alert-service (HSE console, 0.4.0) | 8007 | Mohamed Triki |
+| notifier (HSE console, 0.5.0) | 8008 | Mohamed Triki |
 | camera-worker (HSE console) | 8009 | Mohamed Triki |
 | dashboard (Streamlit) | 8501 | shared |
 
@@ -375,7 +376,7 @@ escalated (no reaction within the escalation delay)
 
 ```json
 {
-  "name": "Zone de levage",
+  "name": "Aire de levage",
   "polygon": [[120, 340], [860, 320], [900, 700], [80, 710]],
   "required_ppe": ["helmet", "vest"],
   "forbidden": false,
@@ -395,7 +396,7 @@ A rule needs at least one of `required_ppe`, `forbidden`, `max_persons`, `min_ve
   "id": "al-20261221-0042", "camera_id": "cam-1", "rule_id": "r-3",
   "kind": "missing_ppe", "severity": "warning", "status": "new",
   "person_track_id": 7, "missing": ["helmet"],
-  "detail": "helmet missing in Zone de levage",
+  "detail": "EPI manquant : casque · zone Aire de levage",
   "first_seen": "2026-12-21T09:14:02+01:00",
   "confirmed_at": "2026-12-21T09:14:05+01:00",
   "last_seen": "2026-12-21T09:14:06+01:00",
@@ -426,6 +427,46 @@ A true violation needs `action`; a false alarm needs `reason` (else 422). **Resp
 
 ---
 
+## notifier (8008, HSE console)
+
+Tells the right people about each alert (product vision 5.4). It reads the `new` and `escalated` alerts of
+alert-service every few seconds: a `new` alert goes to the **level-1** recipients whose cameras, zones and severities
+match; an `escalated` one (nobody reacted within the delay) to the **next level up** that has a matching recipient,
+else to level 1 again. Each alert goes once per recipient, channel and event.
+
+| Route | Request | Response |
+|---|---|---|
+| `GET /v1/status` | | `{"telegram": bool, "email": bool, "last_poll", "last_error"}`: channels configured on the server |
+| `GET /v1/recipients` | | `Recipient[]` |
+| `POST /v1/recipients` | `RecipientCreate` (JSON) | `Recipient`, 201 (422 without any channel) |
+| `GET`, `PATCH`, `DELETE /v1/recipients/{id}` | `PATCH`: any `RecipientCreate` field | `Recipient` / 204 |
+| `POST /v1/recipients/{id}/test` | | `Notification[]`: one test message per channel (409 if none is available) |
+| `POST /v1/digest` | | `Notification[]`: today's summary e-mailed now (409 if e-mail is off) |
+| `GET /v1/notifications` | query: `alert_id`, `since` (time), `limit` (default 200) | `Notification[]`, newest first: delivery log |
+
+**Telegram**: annotated photo + caption (severity, kind, missing items, camera, site, zone, site time, detail) and
+two buttons. *Vraie infraction* then asks the action taken, *Fausse alerte* the reason; the choice is sent to
+`POST /v1/alerts/{id}/decision` of alert-service with the recipient's name (`by`) and the comment
+`décidé depuis Telegram`, and the buttons disappear from every message about the alert. Only chats registered as a
+recipient can decide. `/start` sent to the bot answers with the chat id to register. Long polling: the site server
+needs no public address.
+
+**E-mail**: subject `SafeSiteAI <severity> - <kind> - <camera>`, the same text, the annotated photo attached and a
+link `CONSOLE_URL/?alert=<id>` that opens the alert in the console.
+
+**Daily summary** (e-mail, every day after `DIGEST_TIME`, 18:00 site time): per recipient, the day's alerts of
+their cameras and zones (count, danger, judged, field precision), the compliance rate per zone and the alerts still
+open, with a link to the console.
+
+`POST /v1/recipients` (`RecipientCreate`):
+
+```json
+{"name": "Leila Ben Salah", "level": 2, "telegram_chat_id": 123456789, "email": "leila@entreprise.tn",
+ "camera_ids": ["cam-7f3a"], "rule_ids": [], "severities": ["danger", "warning"], "enabled": true}
+```
+
+---
+
 ## Model reference
 
 | Model | Fields |
@@ -450,9 +491,13 @@ A true violation needs `action`; a false alarm needs `reason` (else 422). **Resp
 | `Decision` | `verdict: "true_violation" \| "false_alarm"`, `reason: "ppe_worn" \| "not_a_person" \| "outside_zone" \| "blurry_image" \| "other" \| null`, `action: "verbal_reminder" \| "task_stopped" \| "ppe_provided" \| "training" \| "other" \| null`, `comment: str \| null`, `by: str`, `at: time` |
 | `Alert` | `id`, `camera_id`, `rule_id`, `kind: "missing_ppe" \| "forbidden_zone" \| "capacity" \| "vehicle_proximity"`, `severity: "danger" \| "warning"`, `status: "new" \| "seen" \| "escalated" \| "confirmed" \| "rejected" \| "closed"`, `person_track_id: int \| null`, `missing: PPEItem[]`, `detail: str`, `first_seen`, `confirmed_at`, `last_seen`, `snapshot: str`, `crop: str \| null`, `decision: Decision \| null` |
 | `Observation` | `camera_id: str`, `captured_at: time`, `analysis: AnalyzeResponse` |
+| `RecipientCreate` | `name`, `level: 1 \| 2 \| 3` (1 = site manager, 2 = HSE manager, 3 = director), `telegram_chat_id: int \| null`, `email: str \| null` (at least one of the two), `camera_ids: str[]`, `rule_ids: str[]` (empty = all), `severities: Severity[]`, `enabled: bool` |
+| `Recipient` | `RecipientCreate` + `id` |
+| `Notification` | `alert_id: str \| null` (null for a test), `recipient_id`, `channel: "telegram" \| "email"`, `event: "new" \| "escalated" \| "test" \| "digest"`, `at`, `ok: bool`, `detail: str` (error) |
 | `ZoneDayStats` | `camera_id`, `rule_id`, `day: date`, `analyses: int`, `person_checks: int`, `violations: int`, `compliance_rate: float \| null` (computed: 1 − violations / person_checks) |
 
-Schema version: `0.4.0` (`SCHEMA_VERSION`, returned by `/health`). 0.4.0 adds the HSE console models (`Camera`,
+Schema version: `0.5.0` (`SCHEMA_VERSION`, returned by `/health`). 0.5.0 adds the notifier models (`Recipient`,
+`RecipientCreate`, `Notification`), used by the notifier only: no existing model changes. 0.4.0 adds the HSE console models (`Camera`,
 `ZoneRule`, `Alert`, `Decision`, `Observation` and their enums), used by alert-service only: no existing model
 changes. Earlier: 0.3.0 adds `PPEDetection.item`,
 `PPEResult.missing` and `PPEResult.not_seen`, all optional with defaults: clients of 0.2.0 keep working.

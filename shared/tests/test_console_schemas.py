@@ -1,4 +1,4 @@
-"""Contract 0.4.0: HSE console models (Camera, ZoneRule, Alert, Decision, Observation).
+"""Contracts 0.4.0 and 0.5.0: HSE console models (Camera, ZoneRule, Alert, Decision, Observation, Recipient).
 
     py -m pytest shared/tests -q        (from the repository root)
 """
@@ -17,7 +17,9 @@ from shared.schemas import (
     Camera,
     CameraCreate,
     Decision,
+    Notification,
     Observation,
+    RecipientCreate,
     ZoneRule,
     ZoneRuleCreate,
 )
@@ -40,7 +42,7 @@ def alert(**kw):
 
 
 def test_version():
-    assert SCHEMA_VERSION == "0.4.0"
+    assert SCHEMA_VERSION == "0.5.0"
 
 
 def test_camera_defaults():
@@ -118,7 +120,7 @@ def test_observation_wraps_analyze_response():
 
 
 def test_doc_examples_match_the_models():
-    """Every JSON example of the alert-service section of docs/api-contracts.md is valid for its model."""
+    """Every JSON example of the alert-service and notifier sections of docs/api-contracts.md is valid."""
     import json
     import re
     from pathlib import Path
@@ -128,7 +130,7 @@ def test_doc_examples_match_the_models():
     doc = (Path(__file__).resolve().parents[2] / "docs" / "api-contracts.md").read_text(encoding="utf-8")
     section = doc[doc.index("## alert-service"):doc.index("## Model reference")]
     blocks = re.findall(r"```json\n(.*?)```", section, re.S)
-    models = ["CameraCreate", "Camera", "ZoneRuleCreate", "Alert", "Decision", "Decision"]
+    models = ["CameraCreate", "Camera", "ZoneRuleCreate", "Alert", "Decision", "Decision", "RecipientCreate"]
     assert len(blocks) == len(models)
     for block, name in zip(blocks, models):
         getattr(schemas, name).model_validate(json.loads(block))
@@ -148,3 +150,23 @@ def test_zone_day_stats_compliance():
     assert s.compliance_rate == 0.85 and s.model_dump()["compliance_rate"] == 0.85
     assert ZoneDayStats(camera_id="c", rule_id="r", day=date(2026, 12, 21), analyses=3, person_checks=0,
                         violations=0).compliance_rate is None
+
+
+def test_recipient_needs_a_channel():
+    with pytest.raises(ValidationError, match="at least one channel"):
+        RecipientCreate(name="Sami")
+    with pytest.raises(ValidationError):
+        RecipientCreate(name="Sami", email="pas-un-mail")
+    with pytest.raises(ValidationError):
+        RecipientCreate(name="Sami", telegram_chat_id=1, level=4)
+    r = RecipientCreate(name="Sami", telegram_chat_id=-1001234)           # a Telegram group id is negative
+    assert (r.level, r.severities, r.camera_ids) == (1, ["danger", "warning"], [])
+
+
+def test_notification():
+    n = Notification(alert_id=None, recipient_id="rc-1", channel="email", event="test",
+                     at=datetime(2026, 12, 22, tzinfo=timezone.utc), ok=False, detail="SMTPAuthenticationError")
+    assert n.detail.startswith("SMTP")
+    with pytest.raises(ValidationError):
+        Notification(alert_id="al-1", recipient_id="rc-1", channel="sms", event="new",
+                     at=datetime(2026, 12, 22, tzinfo=timezone.utc), ok=True)

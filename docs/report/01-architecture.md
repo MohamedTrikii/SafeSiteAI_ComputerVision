@@ -27,7 +27,10 @@ flowchart LR
 | `face-id-service` | 8004 | Identification faciale multi-vues | innovation |
 | `behavior-service` | 8005 | Téléphone, cigarette | innovation |
 | `fire-service` | 8006 | Feu, fumée | innovation |
-| `dashboard` | 8501 | Interface de démonstration | interface |
+| `alert-service` | 8007 | Caméras, règles par zone, alertes confirmées, décisions, indicateurs | console HSE |
+| `notifier` | 8008 | Telegram (photo + boutons de décision), e-mail, escalade | console HSE |
+| `camera-worker` | 8009 | Analyse en continu de chaque caméra enregistrée | console HSE |
+| `dashboard` | 8501 | Console HSE (alertes, caméras et zones, indicateurs, notifications) et analyse ponctuelle | interface |
 
 **Pourquoi des microservices ?** Trois personnes travaillent en parallèle sur trois modèles différents. Chaque service a
 ses propres dépendances (versions de torch, poids), se teste seul et se remplace sans toucher aux autres. Le prix à payer
@@ -106,7 +109,52 @@ Choix techniques :
 Limite : sur CPU, le direct tourne à environ une image toutes les 3 secondes, ce qui suffit pour contrôler les EPI et
 les zones mais pas pour suivre un engin rapide. Un GPU ramène l'analyse PPE à 0,16 s par image.
 
-## 1.5 Entraînement et données
+## 1.5 Console HSE : surveillance continue et décisions
+
+L'analyse à la demande (sections 1.3 et 1.4) suppose que quelqu'un regarde l'écran. Sur un chantier, personne ne le
+fait : la console HSE (sprint 3) surveille les caméras seule, ne dérange le responsable que pour une infraction
+confirmée, et enregistre sa décision. C'est la **phase 6 de CRISP-DM** (déploiement, suivi et maintenance, voir
+section 2.11).
+
+```mermaid
+flowchart LR
+    C[Caméras IP<br/>RTSP / HTTP] --> W[camera-worker :8009]
+    W -->|image| O[orchestrator :8000]
+    O -->|AnalyzeResponse| W
+    W -->|Observation + image| A[alert-service :8007<br/>SQLite + preuves]
+    A -->|alertes new / escalated| N[notifier :8008]
+    N -->|photo + boutons| T[Telegram]
+    N -->|photo + lien| M[E-mail]
+    T -->|décision| N
+    N -->|décision| A
+    D[Console Streamlit :8501] <-->|alertes, décisions,<br/>caméras, zones, indicateurs| A
+    D <-->|destinataires| N
+    A -->|GET /v1/export<br/>alertes jugées, COCO| K[(Réentraînement<br/>Kaggle)]
+```
+
+| Étape | Service | Choix |
+|---|---|---|
+| Analyse continue | `camera-worker` | une boucle par caméra enregistrée, image la plus récente à l'intervalle de la caméra ; caméras ajoutées ou retirées sans redémarrage ; état en ligne / hors ligne |
+| Règles | `alert-service` | une règle par zone dessinée sur l'image de la caméra : EPI obligatoires, zone interdite, nombre maximum de personnes, distance aux engins, horaires actifs |
+| Confirmation | `alert-service` | infraction vue sur **3 des 5** dernières analyses (même règle, même personne suivie), puis 10 min sans nouvelle alerte pour le même problème |
+| Preuve | `alert-service` | capture annotée (zone, personnes, personne en cause) et gros plan |
+| Notification | `notifier` | niveau 1 (chef de chantier) selon ses caméras, zones et gravités ; Telegram avec boutons *Vraie infraction* / *Fausse alerte* ; e-mail avec lien |
+| Escalade | `alert-service` + `notifier` | alerte sans réaction en 2 min (danger) ou 5 min (avertissement) : niveau 2 (responsable HSE) |
+| Décision | console ou Telegram | vraie infraction + action menée, ou fausse alerte + raison ; journal d'audit (qui, quand, quoi) |
+| Indicateurs | console | conformité par zone et par jour, précision terrain, temps de réaction |
+| Retour aux données | `alert-service` | export COCO des alertes jugées, visages pixellisés, conservation limitée (90 jours) |
+
+Trois principes guident ce découpage :
+
+* **Le modèle propose, le responsable décide.** Aucune alerte n'est close sans décision humaine ; la décision est
+  la vérité terrain qui mesure le modèle (précision terrain) et l'améliore (réentraînement).
+* **Les fausses alertes coûtent cher.** Un responsable dérangé à tort cesse de lire les alertes : confirmation dans
+  le temps, anti-répétition et filtres par destinataire passent avant la vitesse.
+* **Données personnelles minimales.** Les URL de caméras ne ressortent jamais avec leurs identifiants, les secrets
+  (jeton Telegram, mot de passe SMTP, jeton interne `WORKER_TOKEN`) ne sont que dans `.env`, les images
+  d'entraînement ont les visages pixellisés et les preuves sont supprimées après la durée de conservation.
+
+## 1.6 Entraînement et données
 
 Les modèles sont entraînés dans des **notebooks Kaggle** (GPU T4 gratuit) ; le code est versionné sur GitHub dans
 `kaggle/<module>/`. Les données préparées sont publiées comme **Kaggle Datasets privés** partagés avec l'équipe, et les
@@ -115,7 +163,7 @@ poids sont récupérés avec `kaggle kernels output`. Ni les données, ni les po
 Seules des sources de données **utilisables commercialement** sont retenues (politique dans
 [`docs/datasets.md`](../datasets.md)).
 
-## 1.6 Déploiement
+## 1.7 Déploiement
 
 Tout le système démarre avec une seule commande :
 
@@ -127,17 +175,22 @@ docker compose up --build
 * un `HEALTHCHECK` par conteneur ; l'orchestrateur attend que les trois services cœur soient `healthy`, et le dashboard
   attend l'orchestrateur ;
 * les poids sont montés **en lecture seule** depuis des dossiers ignorés par git (`services/<svc>/weights`) ;
-* la configuration (seuils, distances, URL des services) passe par des variables d'environnement.
+* la configuration (seuils, distances, URL des services) passe par des variables d'environnement ; les secrets
+  (`TELEGRAM_BOT_TOKEN`, `SMTP_PASSWORD`, `WORKER_TOKEN`) viennent du fichier `.env`, ignoré par git ;
+* la base SQLite et les preuves de la console sont sur un volume (`services/alert-service/data`) : elles survivent à
+  un redémarrage.
 
 Test de bout en bout (2026-12-08, PC portable, CPU, poids PPE réels, autres services en stub) : les 8 conteneurs sont
 `healthy`, `curl -F image=@site.jpg localhost:8000/v1/analyze` renvoie une `AnalyzeResponse` valide en **2,7 s**,
 dont environ 2,5 s d'inférence PPE.
 
-## 1.7 Organisation
+## 1.8 Organisation
 
 * Méthode : **CRISP-DM** pour chaque modèle (compréhension métier, données, préparation, modélisation, évaluation,
   déploiement), **3 sprints** pour le projet (Setup & données, Modèles & services, Innovations & intégration).
 * Suivi : *SafeSiteAI Board* (GitHub Project), une issue par tâche, les tâches étant écrites comme fichiers dans
   `.github/backlog/`.
-* Git : une branche par module (`feature/ppe`, `feature/vehicle`, `feature/person`), `main` protégée, fusion par pull
-  request avec une relecture (voir [`docs/git-workflow.md`](../git-workflow.md)).
+* Git (voir [`docs/git-workflow.md`](../git-workflow.md)) : chaque membre travaille sur ses branches
+  `feature/...` ; à la fin de chaque tâche, une pull request vers **`develop`** (branche d'intégration). À la fin
+  de chaque module, une pull request `develop` → **`main`** ajoute une **étape numérotée et décrite** (`etape-N`,
+  avec sa release) : `main` ne contient que des étapes terminées.

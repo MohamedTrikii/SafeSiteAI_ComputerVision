@@ -13,6 +13,9 @@ from zoneinfo import ZoneInfo
 
 from shared.schemas import ActiveHours, AnalyzeResponse, Person, ZoneRule, foot_point
 
+# Alert details are read by the HSE managers (console, Telegram, e-mail, annotated photo): in French.
+ITEM_FR = {"helmet": "casque", "vest": "gilet", "gloves": "gants", "goggles": "lunettes", "boots": "bottes",
+           "mask": "masque"}
 SEVERITY = {"forbidden_zone": "danger", "vehicle_proximity": "danger", "missing_ppe": "warning", "capacity": "warning"}
 
 
@@ -66,6 +69,11 @@ def is_active(hours: ActiveHours | None, at: datetime, tz: ZoneInfo) -> bool:
     return t < hours.end and (day - 1) % 7 in hours.days
 
 
+def _fr(number: str) -> str:
+    """French decimal comma: 1.5 -> 1,5."""
+    return number.replace(".", ",")
+
+
 def subject(p: Person) -> str:
     return f"track:{p.track_id}" if p.track_id is not None else f"person:{p.id}"
 
@@ -80,23 +88,25 @@ def violations(rules: list[ZoneRule], analysis: AnalyzeResponse, at: datetime, t
         for p in people:
             base = dict(rule_id=rule.id, subject=subject(p), box=tuple(p.box), track_id=p.track_id, person_id=p.id)
             if rule.forbidden:
-                out.append(Violation(kind="forbidden_zone", detail=f"person in forbidden zone {rule.name}", **base))
+                out.append(Violation(kind="forbidden_zone", detail=f"personne en zone interdite · zone {rule.name}", **base))
             res = ppe.get(p.id)
             missing = tuple(i for i in rule.required_ppe if res is not None and i in res.missing)
             if missing:
                 out.append(Violation(kind="missing_ppe", missing=missing,
-                                     detail=f"{', '.join(missing)} missing in {rule.name}", **base))
+                                     detail=f"EPI manquant : {', '.join(ITEM_FR.get(i, i) for i in missing)} · "
+                                            f"zone {rule.name}", **base))
             if rule.min_vehicle_distance_m is not None:
                 close = [x for x in analysis.proximity
                          if x.person_id == p.id and x.distance_m < rule.min_vehicle_distance_m]
                 if close:
                     d = min(x.distance_m for x in close)
                     out.append(Violation(kind="vehicle_proximity",
-                                         detail=f"vehicle at {d:.1f} m (minimum {rule.min_vehicle_distance_m:g} m) "
-                                                f"in {rule.name}", **base))
+                                         detail=f"engin à {_fr(f'{d:.1f}')} m (minimum "
+                                                f"{_fr(f'{rule.min_vehicle_distance_m:g}')} m) · zone {rule.name}",
+                                         **base))
         if rule.max_persons is not None and len(people) > rule.max_persons:
             out.append(Violation(rule_id=rule.id, kind="capacity", subject="zone",
-                                 detail=f"{len(people)} persons in {rule.name} (maximum {rule.max_persons})"))
+                                 detail=f"{len(people)} personnes dans la zone {rule.name} (maximum {rule.max_persons})"))
     return out
 
 

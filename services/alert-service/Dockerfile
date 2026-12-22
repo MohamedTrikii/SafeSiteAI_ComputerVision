@@ -5,6 +5,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
     ALERT_DB=/app/data/alerts.db EVIDENCE_DIR=/app/data/evidence
 WORKDIR /app
 
+# Font with accents for the French text on the evidence photos.
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
+
 COPY services/alert-service/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 

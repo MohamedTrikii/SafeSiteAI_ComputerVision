@@ -1,4 +1,4 @@
-"""SafeSiteAI HSE console (V1, Streamlit): Sources, Alerts, Cameras and zones, Indicators (#28).
+"""SafeSiteAI HSE console (V1, Streamlit): Alerts, Cameras and zones, Indicators, Notifications, Sources (#28, #27).
 
 CRISP-DM phase 6, deployment: see docs/report/02-ppe-module.md, section 2.11.
 """
@@ -15,6 +15,7 @@ nav = st.navigation([
     st.Page("views/alerts.py", title="Alertes", icon=":material/notifications:", default=True),
     st.Page("views/cameras.py", title="Caméras et zones", icon=":material/videocam:"),
     st.Page("views/indicateurs.py", title="Indicateurs", icon=":material/monitoring:"),
+    st.Page("views/notifications.py", title="Notifications", icon=":material/send:"),
     st.Page("views/sources.py", title="Sources", icon=":material/upload:"),
 ])
 nav.run()

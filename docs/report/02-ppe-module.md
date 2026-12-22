@@ -326,6 +326,10 @@ Deux choix de la phase de déploiement découlent directement de l'**évaluation
 * **Confirmation dans le temps** : à son seuil de fonctionnement, le modèle v2 donne environ une fausse alerte sur
   quatre (précision 0,765 sur les équipements manquants). Une alerte n'est donc levée que si l'infraction est vue sur
   3 des 5 dernières analyses : une erreur isolée du modèle ne dérange personne.
+* **La décision dans la notification** (P13) : le message Telegram porte la photo annotée et les boutons *Vraie
+  infraction* / *Fausse alerte*. Juger une alerte prend deux clics depuis le chantier : sans cela, les décisions,
+  donc la précision terrain et les données de réentraînement, manqueraient. Une alerte sans réaction est escaladée
+  au niveau supérieur (responsable HSE) après 2 min (danger) ou 5 min (avertissement).
 * **Précision terrain** : les métriques de test sont mesurées sur des jeux publics. La seule mesure fiable sur un
   chantier réel vient des décisions des responsables : c'est elle qui déclenchera un réentraînement.
 

@@ -1,6 +1,8 @@
 """Console page Alerts: queue sorted by severity, evidence, decision (true violation + action / false alarm + reason).
 
 Each decision goes to alert-service with the manager's name; the audit trail keeps who decided what and when.
+In-app notification (#27): every 15 s the page checks for new alerts, shows a toast and refreshes the queue.
+``?alert=<id>`` (link of the e-mails) opens that alert.
 """
 
 from datetime import datetime, timezone
@@ -13,6 +15,25 @@ from indicators import ACTION, ITEM, KIND, OPEN, REASON, SEVERITY, STATUS, queue
 
 st.title("Alertes")
 api = console()
+
+
+@st.fragment(run_every=15)
+def watch_new_alerts():
+    """In-app channel: a toast and a refreshed queue when a new alert arrives."""
+    try:
+        ids = {a["id"] for a in api.alerts(status="new", limit=200)}
+    except ConsoleError:
+        return
+    known = st.session_state.get("known_alerts")
+    st.session_state.known_alerts = ids | (known or set())
+    if known is not None and ids - known:
+        st.session_state.new_alerts_toast = len(ids - known)
+        st.rerun(scope="app")
+
+
+watch_new_alerts()
+if n_new := st.session_state.pop("new_alerts_toast", None):
+    st.toast(f"{n_new} nouvelle(s) alerte(s)", icon="🚨")
 
 c1, c2, c3 = st.columns([2, 2, 1])
 show = c1.radio("Afficher", ["À traiter", "Toutes"], horizontal=True)
@@ -51,7 +72,11 @@ def label(a: dict) -> str:
 
 
 by_id = {a["id"]: a for a in alerts}
-chosen = st.selectbox("Alerte", list(by_id), format_func=lambda i: label(by_id[i]))
+wanted = st.query_params.get("alert")
+if wanted and wanted not in by_id:
+    st.info(f"L'alerte {wanted} n'est plus à traiter : choisissez « Toutes » pour la revoir.")
+chosen = st.selectbox("Alerte", list(by_id), format_func=lambda i: label(by_id[i]),
+                      index=list(by_id).index(wanted) if wanted in by_id else 0)
 a = by_id[chosen]
 
 left, right = st.columns([3, 2])

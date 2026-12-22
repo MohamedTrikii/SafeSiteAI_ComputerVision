@@ -3,7 +3,8 @@
 AI safety monitoring for factories and construction sites, built as computer-vision microservices.
 From one camera image, SafeSiteAI runs **3 core modules** (PPE, vehicles, persons) and the orchestrator applies
 **zone rules** (forbidden areas, capacity limits). Two **innovation modules**, fire / smoke and behaviour, are built
-separately on top of them.
+separately on top of them. The **HSE console** watches the registered cameras continuously, raises confirmed alerts,
+notifies the site managers (Telegram, e-mail) and records their decisions.
 
 ## Modules
 
@@ -31,7 +32,19 @@ enabled, and if one of them fails or is turned off, the core analysis still runs
 Models are trained on **Kaggle** (GPU), code lives on **GitHub**, work is tracked on the
 **[SafeSiteAI Board](https://github.com/users/MohamedTrikii/projects/10)** (GitHub Project).
 
-> Status: **skeleton**. Every service returns valid dummy data that matches the contracts; no ML is wired in yet.
+### HSE console
+
+Turns the analyses into decisions on site ([product vision](docs/product-vision.md), report section 1.5).
+
+| Service | What it does | Port |
+|---|---|---|
+| `camera-worker` | analyses every registered camera continuously, newest frame at the camera's interval | :8009 |
+| `alert-service` | zone rules (required PPE, forbidden zone, max persons, vehicle distance, active hours), alert on 3 of the last 5 analyses, evidence, lifecycle and audit trail, daily compliance, export of reviewed alerts for retraining | :8007 |
+| `notifier` | Telegram (photo + *Vraie infraction* / *Fausse alerte* buttons), e-mail with the photo, escalation to the next level, daily e-mail summary | :8008 |
+| `dashboard` | pages Alertes, Caméras et zones, Indicateurs, Notifications, Sources | :8501 |
+
+> Status: the PPE model v2 (4 classes) runs in `ppe-service`; the HSE console V1 is in review (PRs to `develop`).
+> The other modules follow their owners' issues on the board.
 
 ## Team
 
@@ -68,7 +81,10 @@ The innovation modules (fire, behaviour) and the orchestrator epic have no owner
 | `services/face-id-service/` | innovation: multi-view face recognition (FaceNet) |
 | `services/behavior-service/` | innovation: phone / cigarette detection |
 | `services/fire-service/` | innovation: fire / smoke detection (D-Fire) |
-| `dashboard/` | Streamlit UI |
+| `services/camera-worker/` | HSE console: continuous analysis of the registered cameras |
+| `services/alert-service/` | HSE console: cameras, zone rules, alerts, decisions, statistics, retraining export |
+| `services/notifier/` | HSE console: Telegram, e-mail, escalation, daily summary |
+| `dashboard/` | Streamlit HSE console and one-off analysis (image, video, live camera) |
 | `shared/schemas.py` | Pydantic v2 contracts shared by all services |
 | `kaggle/<module>/` | Kaggle notebooks + `kernel-metadata.json` |
 | `docs/` | [API contracts](docs/api-contracts.md), [git workflow](docs/git-workflow.md), [datasets](docs/datasets.md) |
@@ -84,11 +100,19 @@ Requirements: Docker + Docker Compose v2.
 docker compose up --build        # add -d to run in the background
 ```
 
+On a laptop with 8 GB of RAM, build the images one at a time the first time (building them all in parallel can
+crash the Docker engine), then start the stack. Running, it uses about 1.2 GB (ppe-service: about 470 MB).
+
+```bash
+for s in $(docker compose config --services); do docker compose build $s; done
+docker compose up -d
+```
+
 | URL | |
 |---|---|
 | http://localhost:8501 | Dashboard |
 | http://localhost:8000/docs | Orchestrator Swagger UI |
-| http://localhost:8001/docs … :8006/docs | Service Swagger UIs (person, ppe, vehicle, face-id, behavior, fire) |
+| http://localhost:8001/docs … :8009/docs | Service Swagger UIs (person, ppe, vehicle, face-id, behavior, fire, alert-service, notifier, camera-worker) |
 
 Quick test:
 
@@ -99,6 +123,21 @@ curl -F "image=@any_image.jpg" http://localhost:8000/v1/analyze
 Zones are configured in `services/orchestrator/zones.json` (pixels). Rebuild the orchestrator after editing it,
 or pass a `zones` form field to `/v1/analyze` for a one-off override.
 To disable an innovation service, set its `*_SERVICE_URL` to `""` in `docker-compose.yml`.
+
+Secrets go in a git-ignored `.env` at the repo root, read by `docker compose`: `WORKER_TOKEN` (shared by
+camera-worker and alert-service), `TELEGRAM_BOT_TOKEN`, `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, `CONSOLE_URL`
+(see [services/notifier/README.md](services/notifier/README.md)). Without them the console runs, with the internal
+routes closed and the Telegram / e-mail channels off.
+
+### HSE console
+
+1. **Caméras et zones**: add a camera (RTSP / HTTP URL, site), test it, draw a zone on its image and choose its
+   rule. camera-worker starts analysing it, console open or not.
+2. **Notifications**: add the site manager (level 1) and the HSE manager (level 2) with their Telegram id (sent by
+   the bot after `/start`) or e-mail; send a test message.
+3. **Alertes**: confirmed alerts by severity, evidence, decision (true violation + action taken, or false alarm +
+   reason), audit trail. The same decision can be taken from the Telegram buttons.
+4. **Indicateurs**: compliance per zone and day, field precision, reaction time.
 
 ### Images, videos and live cameras
 
@@ -131,8 +170,9 @@ PYTHONPATH=. uvicorn main:app --app-dir services/ppe-service --port 8002 --reloa
 
 Each `kaggle/<module>/` folder holds a notebook and a `kernel-metadata.json` (`enable_gpu: true`), pushed with the Kaggle CLI.
 
-1. `pip install kaggle`, create an API token (Kaggle > Settings > API > *Create New Token*), put `kaggle.json` in
-   `~/.kaggle/` (Linux/macOS) or `C:\Users\<you>\.kaggle\` (Windows). Never commit it.
+1. `pip install kaggle`, then `kaggle auth login` (browser sign-in, credentials cached in `~/.kaggle/`; run it again
+   when the CLI answers "Authentication required"). On Windows, a user install puts `kaggle.exe` in
+   `%APPDATA%\Python\Python3xx\Scripts`: add it to `PATH` or call it with that path. Never commit credentials.
 2. Replace `<kaggle-username>` in `kaggle/<module>/kernel-metadata.json`.
 3. API keys (Roboflow) go in **Kaggle Secrets**, attached to the notebook, never in the code.
 4. Prepare the data once and publish it as a **private Kaggle Dataset** shared with the team
@@ -150,9 +190,11 @@ Weights go to the service's git-ignored `weights/` folder, mounted read-only by 
 
 Summary (details in [docs/git-workflow.md](docs/git-workflow.md)):
 
-* `main` is protected (PR + 1 approval) and always runnable.
-* One branch per member: `feature/ppe`, `feature/vehicle`, `feature/person`. Pull `main` into it every day.
-* Commits: `feat(ppe): ... closes #12`. Each PR says `Closes #N` so its card moves to Done automatically.
+* Your work goes on your own `feature/...` branch. At the end of **each issue**, a PR to **`develop`** (the default
+  branch) with `Closes #N`.
+* At the end of **each module**, its owner opens the PR `develop` → **`main`** titled `Étape N — <module>`: `main`
+  holds only finished steps, numbered and described (tag `etape-N` + release).
+* Commits reference the issue number: `feat(ppe): ... (#22)`.
 * Never commit weights, data or secrets. `shared/schemas.py` changes need all 3 members.
 
 ## GitHub setup and backlog

@@ -17,7 +17,7 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, computed_field, model_validator
 
-SCHEMA_VERSION = "0.4.0"
+SCHEMA_VERSION = "0.5.0"
 
 
 # ---------------------------------------------------------------------------
@@ -311,7 +311,7 @@ class Alert(BaseModel):
     status: AlertStatus = "new"
     person_track_id: int | None = None
     missing: list[PPEItem] = Field(default_factory=list, description="kind missing_ppe: the missing items")
-    detail: str = Field(default="", description="human-readable summary, e.g. 'helmet missing in Lifting area'")
+    detail: str = Field(default="", description="summary for the managers, in French, e.g. 'EPI manquant : casque · zone Levage'")
     first_seen: AwareDatetime = Field(description="first analysis showing the violation")
     confirmed_at: AwareDatetime = Field(description="when k of the last n analyses showed it: the alert is raised")
     last_seen: AwareDatetime
@@ -356,3 +356,44 @@ class ZoneDayStats(BaseModel):
     @property
     def compliance_rate(self) -> float | None:
         return None if not self.person_checks else round(1 - self.violations / self.person_checks, 4)
+
+
+# ---------------------------------------------------------------------------
+# Notifications (0.5.0): who is told about which alert, on which channel (notifier, #27)
+# Additions only: the models above are unchanged.
+# ---------------------------------------------------------------------------
+Channel = Literal["telegram", "email"]
+NotificationEvent = Literal["new", "escalated", "test", "digest"]   # digest = daily e-mail summary
+
+
+class RecipientCreate(BaseModel):
+    name: str = Field(min_length=1, description="shown in the audit trail when deciding from a notification")
+    level: int = Field(default=1, ge=1, le=3, description="1 = site manager, 2 = HSE manager (escalation), 3 = director")
+    telegram_chat_id: int | None = Field(default=None, description="given by the bot after /start")
+    email: str | None = Field(default=None, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    camera_ids: list[str] = Field(default_factory=list, description="empty = every camera")
+    rule_ids: list[str] = Field(default_factory=list, description="zones; empty = every zone of the cameras")
+    severities: list[Severity] = Field(default_factory=lambda: ["danger", "warning"], min_length=1)
+    enabled: bool = True
+
+    @model_validator(mode="after")
+    def _one_channel(self) -> "RecipientCreate":
+        if self.telegram_chat_id is None and not self.email:
+            raise ValueError("give at least one channel: telegram_chat_id or email")
+        return self
+
+
+class Recipient(RecipientCreate):
+    id: str
+
+
+class Notification(BaseModel):
+    """One message sent (or attempted) by the notifier."""
+
+    alert_id: str | None = Field(description="null for a test message")
+    recipient_id: str
+    channel: Channel
+    event: NotificationEvent
+    at: AwareDatetime
+    ok: bool
+    detail: str = Field(default="", description="error message when ok is false")
