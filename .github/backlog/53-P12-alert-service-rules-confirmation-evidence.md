@@ -4,8 +4,11 @@ title: [Product][Service] alert-service: zone rules, k-of-n confirmation, eviden
 labels: area:orchestrator, type:service, priority:high
 milestone: 3
 assignee: MOHAMED
-status: draft
+status: ready
 ---
+### Context
+**CRISP-DM phase 6, deployment** (planning the deployment, and monitoring (decisions and audit trail)): see docs/report/02-ppe-module.md, section 2.11.
+
 ### Acceptance criteria
 - [ ] Rules per zone applied to each analysis (PPE required, forbidden, capacity, vehicle distance, active hours)
 - [ ] Alert only when the violation is seen on k of the last n analyses (default 3 of 5), configurable

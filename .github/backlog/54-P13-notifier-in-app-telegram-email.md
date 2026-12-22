@@ -4,8 +4,11 @@ title: [Product][Service] notifier: in-app, Telegram (photo + decision buttons),
 labels: area:infra, type:service, priority:high
 milestone: 3
 assignee: MOHAMED
-status: draft
+status: ready
 ---
+### Context
+**CRISP-DM phase 6, deployment** (planning the deployment): see docs/report/02-ppe-module.md, section 2.11.
+
 ### Acceptance criteria
 - [ ] Telegram bot: annotated photo, camera, zone, time, rule; buttons "Vraie infraction" / "Fausse alerte" update the alert
 - [ ] E-mail with the snapshot attached and a link to the alert

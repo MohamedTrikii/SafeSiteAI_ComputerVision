@@ -4,9 +4,11 @@ title: [Product][Service] camera-worker: registered cameras analysed continuousl
 labels: area:infra, type:service, priority:high
 milestone: 3
 assignee: MOHAMED
-status: draft
+status: ready
 ---
 ### Context
+**CRISP-DM phase 6, deployment** (planning the deployment): see docs/report/02-ppe-module.md, section 2.11.
+
 Live analysis today runs in the browser tab. A site needs analysis that runs 24/7, console open or not.
 
 ### Acceptance criteria

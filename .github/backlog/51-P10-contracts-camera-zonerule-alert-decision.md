@@ -4,9 +4,11 @@ title: [Product][Contract] Camera, ZoneRule, Alert, Decision in shared/schemas.p
 labels: area:infra, type:docs, priority:high
 milestone: 3
 assignee: MOHAMED
-status: draft
+status: ready
 ---
 ### Context
+**CRISP-DM phase 6, deployment** (planning the deployment): see docs/report/02-ppe-module.md, section 2.11.
+
 New contracts for the HSE console (docs/product-vision.md, sections 5 and 7). Existing contracts are unchanged.
 
 ### Acceptance criteria
