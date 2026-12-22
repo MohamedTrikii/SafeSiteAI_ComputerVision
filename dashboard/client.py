@@ -27,15 +27,15 @@ class Orchestrator:
                 timeout=self.timeout_s,
             )
         except requests.ConnectionError as e:
-            raise AnalyzeError(f"Cannot reach the orchestrator at {self.url}. Is `docker compose up` running?") from e
+            raise AnalyzeError(f"Orchestrateur injoignable ({self.url}) : la stack est-elle lancée (start.bat docker) ?") from e
         except requests.Timeout as e:
-            raise AnalyzeError(f"The orchestrator did not answer within {self.timeout_s:.0f} s.") from e
+            raise AnalyzeError(f"L'orchestrateur n'a pas répondu en {self.timeout_s:.0f} s.") from e
         if not r.ok:
             try:
                 detail = r.json().get("detail", r.text)
             except ValueError:
                 detail = r.text
-            raise AnalyzeError(f"Analysis failed (HTTP {r.status_code}): {detail}")
+            raise AnalyzeError(f"Échec de l'analyse (HTTP {r.status_code}) : {detail}")
         return r.json()
 
     def zones(self) -> list[dict] | None:
@@ -64,9 +64,9 @@ class PPEService:
                                   files={"image": (filename, buf.getvalue(), "image/jpeg")},
                                   data={"persons": json.dumps(whole)}, timeout=self.timeout_s)
         except requests.ConnectionError as e:
-            raise AnalyzeError(f"Cannot reach ppe-service at {self.url}. Is `docker compose up` running?") from e
+            raise AnalyzeError(f"ppe-service injoignable ({self.url}) : lancez start.bat.") from e
         except requests.Timeout as e:
-            raise AnalyzeError(f"ppe-service did not answer within {self.timeout_s:.0f} s.") from e
+            raise AnalyzeError(f"ppe-service n'a pas répondu en {self.timeout_s:.0f} s (image très grande, ou mémoire insuffisante).") from e
         if not r.ok:
-            raise AnalyzeError(f"PPE detection failed (HTTP {r.status_code}): {r.text[:300]}")
+            raise AnalyzeError(f"Échec de la détection EPI (HTTP {r.status_code}) : {r.text[:300]}")
         return r.json()

@@ -2,7 +2,7 @@
 
 from PIL import Image
 
-from render import alerts_of, counters, draw_ppe, ppe_counts, ppe_detections, real_only
+from render import alerts_of, counters, draw_ppe, ppe_counts, ppe_detections, real_only, table
 
 STUB_RES = {
     "image_id": "x", "processing_ms": 10,
@@ -26,7 +26,7 @@ def test_real_only_hides_every_stub_part():
     stubs = {"person", "vehicle", "behavior", "fire", "face-id"}
     res = real_only(STUB_RES, stubs)
     assert alerts_of(res) == []
-    assert counters(res) == {"Persons": 0, "No PPE": 0, "Danger": 0, "Zone alerts": 0}
+    assert counters(res) == {"Personnes": 0, "Sans EPI": 0, "Danger engin": 0, "Zones en alerte": 0}
     assert res["zones"][0]["zone"] == "machinery_area"          # the polygon stays, its fake count does not
     assert len(alerts_of(STUB_RES)) == 5                          # the input is not changed
 
@@ -46,3 +46,10 @@ def test_ppe_rows_counts_and_drawing():
     assert out.getpixel((120, 50)) == (239, 68, 68)               # red box on the bare head
     assert out.getpixel((10, 40)) == (34, 197, 94)                # green box on the helmet
     assert img.getpixel((120, 50)) == (255, 255, 255)             # original untouched
+
+
+def test_french_table():
+    rows = table(alerts_of(STUB_RES))
+    assert rows[0] == {"Niveau": "danger", "Type": "Engin", "Message": "personne 1 à 0.45 m de l'engin 1"}
+    assert {"Niveau": "attention", "Type": "EPI", "Message": "personne 1 : casque non vu, à vérifier"} in rows
+    assert table([{"time": "00:01.0", **alerts_of(STUB_RES)[0]}])[0]["Heure"] == "00:01.0"

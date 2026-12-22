@@ -2,6 +2,7 @@
 
 import os
 
+import requests
 import streamlit as st
 
 from client import Orchestrator, PPEService
@@ -36,3 +37,24 @@ def ppe_service() -> PPEService:
 def user() -> str:
     """Name written in every decision and in the audit trail (accounts and roles come with V2)."""
     return st.session_state.get("user_name", "").strip() or "console"
+
+
+SERVICES = {   # shown in the sidebar: name -> health URL
+    "Modèle EPI": f"{PPE_SERVICE_URL}/health",
+    "Orchestrateur": f"{ORCHESTRATOR_URL}/health",
+    "Alertes": f"{ALERT_SERVICE_URL}/health",
+    "Caméras": f"{CAMERA_WORKER_URL}/health",
+    "Notifications": f"{NOTIFIER_URL}/health",
+}
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def service_status() -> dict[str, bool]:
+    """Which console services answer (checked at most every 30 s)."""
+    up = {}
+    for name, url in SERVICES.items():
+        try:
+            up[name] = requests.get(url, timeout=1).ok
+        except requests.RequestException:
+            up[name] = False
+    return up

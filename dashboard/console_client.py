@@ -28,7 +28,8 @@ class Console:
             r = self.http.request(method, url, timeout=self.timeout_s, **kw)
         except requests.ConnectionError as e:
             raise ConsoleError(f"{what} : service injoignable ({url.split('/v1')[0]}). "
-                               "`docker compose up` est-il lancé ?") from e
+                               "Console complète : start.bat docker. En mode léger (start.bat), seule la page "
+                               "Test PPE fonctionne.") from e
         except requests.Timeout as e:
             raise ConsoleError(f"{what} : pas de réponse en {self.timeout_s:.0f} s.") from e
         if not r.ok:
