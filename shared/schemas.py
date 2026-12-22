@@ -311,7 +311,7 @@ class Alert(BaseModel):
     status: AlertStatus = "new"
     person_track_id: int | None = None
     missing: list[PPEItem] = Field(default_factory=list, description="kind missing_ppe: the missing items")
-    detail: str = Field(default="", description="human-readable summary, e.g. 'helmet missing in Lifting area'")
+    detail: str = Field(default="", description="summary for the managers, in French, e.g. 'EPI manquant : casque · zone Levage'")
     first_seen: AwareDatetime = Field(description="first analysis showing the violation")
     confirmed_at: AwareDatetime = Field(description="when k of the last n analyses showed it: the alert is raised")
     last_seen: AwareDatetime

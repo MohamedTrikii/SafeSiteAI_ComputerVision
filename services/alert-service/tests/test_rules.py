@@ -33,6 +33,7 @@ def test_missing_ppe_only_required_items_inside_the_zone():
                       PPEResult(person_id=2, status="non_compliant", missing=["helmet"])])
     [v] = violations([rule(required_ppe=["helmet", "vest"])], a, MON_10H, TZ)
     assert (v.kind, v.missing, v.subject, v.severity) == ("missing_ppe", ("helmet",), "track:7", "warning")
+    assert v.detail == "EPI manquant : casque · zone Levage"            # read by the managers: French
 
 
 def test_forbidden_capacity_and_vehicle():
@@ -42,6 +43,10 @@ def test_forbidden_capacity_and_vehicle():
     kinds = sorted(v.kind for v in found)
     assert kinds == ["capacity", "forbidden_zone", "forbidden_zone", "forbidden_zone", "vehicle_proximity"]
     assert {v.severity for v in found if v.kind != "capacity"} == {"danger"}
+    details = {v.kind: v.detail for v in found}
+    assert details["forbidden_zone"] == "personne en zone interdite · zone Levage"
+    assert details["vehicle_proximity"] == "engin à 1,5 m (minimum 3 m) · zone Levage"
+    assert details["capacity"] == "3 personnes dans la zone Levage (maximum 2)"
 
 
 def test_active_hours_local_time_and_midnight():

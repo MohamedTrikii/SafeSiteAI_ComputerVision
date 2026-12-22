@@ -376,7 +376,7 @@ escalated (no reaction within the escalation delay)
 
 ```json
 {
-  "name": "Zone de levage",
+  "name": "Aire de levage",
   "polygon": [[120, 340], [860, 320], [900, 700], [80, 710]],
   "required_ppe": ["helmet", "vest"],
   "forbidden": false,
@@ -396,7 +396,7 @@ A rule needs at least one of `required_ppe`, `forbidden`, `max_persons`, `min_ve
   "id": "al-20261221-0042", "camera_id": "cam-1", "rule_id": "r-3",
   "kind": "missing_ppe", "severity": "warning", "status": "new",
   "person_track_id": 7, "missing": ["helmet"],
-  "detail": "helmet missing in Zone de levage",
+  "detail": "EPI manquant : casque · zone Aire de levage",
   "first_seen": "2026-12-21T09:14:02+01:00",
   "confirmed_at": "2026-12-21T09:14:05+01:00",
   "last_seen": "2026-12-21T09:14:06+01:00",

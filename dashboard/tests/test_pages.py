@@ -10,7 +10,7 @@ import common
 
 T = "2026-12-21T09:00:00+00:00"
 ALERT = {"id": "al-1", "camera_id": "c1", "rule_id": "r1", "kind": "missing_ppe", "severity": "warning",
-         "status": "new", "person_track_id": 7, "missing": ["helmet"], "detail": "helmet missing in Levage",
+         "status": "new", "person_track_id": 7, "missing": ["helmet"], "detail": "EPI manquant : casque · zone Levage",
          "first_seen": T, "confirmed_at": T, "last_seen": T, "snapshot": "/s.jpg", "crop": "/c.jpg", "decision": None}
 CAM = {"id": "c1", "name": "Grue nord", "url": "rtsp://***@10.0.0.5/s", "site": "Chantier A", "location": None,
        "enabled": True, "analysis_interval_s": 3.0, "status": "online", "last_frame_at": T}
@@ -104,7 +104,7 @@ def run(page, **query):
 def test_alerts_page_and_decision(fake):
     at = run(None)                                         # default page: Alertes
     assert at.title[0].value == "Alertes"
-    assert any("helmet missing in Levage" in o for o in at.selectbox[0].options)
+    assert any("EPI manquant : casque · zone Levage" in o for o in at.selectbox[0].options)
     at.text_input(key="user_name").set_value("chef.chantier")
     at.button[-1].click().run()                            # "Enregistrer la décision" (Vraie infraction, 1st action)
     assert not at.exception, at.exception

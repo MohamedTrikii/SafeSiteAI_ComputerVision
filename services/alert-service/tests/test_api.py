@@ -75,7 +75,7 @@ def test_alert_after_three_frames_with_evidence(ctx):
     [alert] = frame(client, cam_id, 2)
     assert (alert["kind"], alert["severity"], alert["missing"], alert["status"]) == ("missing_ppe", "warning",
                                                                                      ["helmet"], "new")
-    assert alert["person_track_id"] == 7 and alert["detail"] == "helmet missing in Levage"
+    assert alert["person_track_id"] == 7 and alert["detail"] == "EPI manquant : casque · zone Levage"
     for name in ("snapshot", "crop"):
         r = client.get(f"/v1/alerts/{alert['id']}/{name}.jpg")
         assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"

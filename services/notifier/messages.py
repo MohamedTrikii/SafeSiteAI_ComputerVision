@@ -33,8 +33,9 @@ def text(alert: dict, camera: dict | None, rule: dict | None, event: str, tz: Zo
              + f"{SEVERITY.get(alert['severity'], alert['severity'])} · {what}",
              f"Caméra : {cam}{site}",
              f"Zone : {rule['name'] if rule else alert['rule_id']}",
-             f"Heure : {at:%d/%m/%Y %H:%M:%S}",
-             f"Détail : {alert['detail']}"]
+             f"Heure : {at:%d/%m/%Y %H:%M:%S}"]
+    if alert["kind"] in ("vehicle_proximity", "capacity"):        # distance, head count: not in the lines above
+        lines.append(f"Détail : {alert['detail']}")
     if link:
         lines.append(f"Ouvrir dans la console : {link}")
     return "\n".join(lines)

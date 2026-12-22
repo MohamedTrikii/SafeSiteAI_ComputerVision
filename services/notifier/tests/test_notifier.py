@@ -18,7 +18,7 @@ NOW = datetime(2026, 12, 22, 9, 0, tzinfo=timezone.utc)
 
 def alert(aid="al-1", status="new", camera="cam-1", rule="r-1", severity="warning", **kw):
     return {"id": aid, "camera_id": camera, "rule_id": rule, "kind": "missing_ppe", "severity": severity,
-            "status": status, "missing": ["helmet"], "detail": "helmet missing in Levage",
+            "status": status, "missing": ["helmet"], "detail": "EPI manquant : casque · zone Levage",
             "confirmed_at": (NOW - timedelta(seconds=30)).isoformat(), "snapshot": f"/v1/alerts/{aid}/snapshot.jpg",
             "decision": None, **kw}
 
@@ -118,6 +118,9 @@ def test_message_text():
     assert "Caméra : Grue nord (Chantier A)" in t and "Zone : Levage" in t
     assert "Heure : 22/12/2026 09:59:30" in t                                   # site time (UTC+1)
     assert msg.text(alert(), cam, rule, "escalated", ZoneInfo("Africa/Tunis")).startswith("⏫ ESCALADE")
+    assert "Détail" not in t                                                     # already said above
+    near = alert(kind="vehicle_proximity", missing=[], detail="engin à 1,5 m (minimum 3 m) · zone Levage")
+    assert "Détail : engin à 1,5 m" in msg.text(near, cam, rule, "new", ZoneInfo("Africa/Tunis"))
     assert msg.parse("a:verbal_reminder:al-1") == ("a", "verbal_reminder", "al-1")
     assert msg.parse("a:drop_table:al-1") is None and msg.parse("junk") is None
     for kind in ("ok", "no"):
