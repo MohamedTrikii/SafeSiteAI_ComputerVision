@@ -9,9 +9,10 @@ Rule
    two overlap). A detection that matches no person is dropped (counted in ``unassigned``).
 3. Status per person (a missed No-PPE is worse than a false alarm, so No-PPE wins).
 
-   Model v2 (4 classes) tells which item each box is about (``item``: helmet or vest), so the required items count
-   (``AssociationConfig.required``, default helmet and vest):
-   * a missing required item (no_helmet, no_vest)      -> ``non_compliant``
+   Models v2 (4 classes: helmet, vest) and v3 (12 classes: helmet, vest, gloves, goggles, boots, mask) tell which
+   item each box is about (``item``), so the required items count (``AssociationConfig.required``, default helmet
+   and vest):
+   * a missing required item (e.g. no_helmet, no_vest) -> ``non_compliant``
    * every required item seen worn                     -> ``compliant``
    * otherwise (e.g. helmet seen, vest not visible)    -> ``to_verify``
 
@@ -26,12 +27,13 @@ The API labels stay ``PPE`` / ``No-PPE`` for both models (contract unchanged).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Literal, Mapping
 
 Label = Literal["PPE", "No-PPE"]
 Status = Literal["compliant", "non_compliant", "to_verify"]
-Item = Literal["helmet", "vest"]
-ITEMS: tuple[str, ...] = ("helmet", "vest")
+Item = Literal["helmet", "vest", "gloves", "goggles", "boots", "mask"]
+ITEMS: tuple[str, ...] = ("helmet", "vest", "gloves", "goggles", "boots", "mask")
+DEFAULT_REQUIRED: tuple[str, ...] = ("helmet", "vest")
 
 
 @dataclass(frozen=True)
@@ -39,7 +41,7 @@ class Detection:
     label: Label
     box: tuple[float, float, float, float]   # xmin, ymin, xmax, ymax in pixels
     score: float
-    item: Item | None = None                 # model v2 only: which PPE item the box is about
+    item: Item | None = None                 # models v2 / v3 only: which PPE item the box is about
 
 
 @dataclass(frozen=True)
@@ -47,7 +49,17 @@ class AssociationConfig:
     ppe_threshold: float = 0.30
     no_ppe_threshold: float = 0.30
     min_ioa: float = 0.5
-    required: tuple[str, ...] = ITEMS        # items a person must wear (model v2 only)
+    required: tuple[str, ...] = DEFAULT_REQUIRED   # items a person must wear (models v2 / v3 only)
+    # (label, item) -> threshold, for checkpoints with one threshold per class; the others use the two above
+    item_thresholds: Mapping[tuple[str, str | None], float] = field(default_factory=dict)
+
+    def threshold(self, label: str, item: str | None = None) -> float:
+        default = self.no_ppe_threshold if label == "No-PPE" else self.ppe_threshold
+        return self.item_thresholds.get((label, item), default)
+
+    @property
+    def min_threshold(self) -> float:
+        return min(self.ppe_threshold, self.no_ppe_threshold, *self.item_thresholds.values())
 
 
 @dataclass
@@ -55,6 +67,8 @@ class PersonResult:
     person_id: int
     status: Status
     detections: list[Detection] = field(default_factory=list)
+    missing: list[str] = field(default_factory=list)    # required items detected as missing
+    not_seen: list[str] = field(default_factory=list)   # required items with no detection (worn or missing)
 
 
 def _area(b) -> float:
@@ -87,7 +101,7 @@ def assign(det: Detection, persons: list[tuple[int, tuple[float, float, float, f
     return best_id
 
 
-def status_of(dets: list[Detection], required: tuple[str, ...] = ITEMS) -> Status:
+def status_of(dets: list[Detection], required: tuple[str, ...] = DEFAULT_REQUIRED) -> Status:
     if any(d.item is not None for d in dets):
         if any(d.label == "No-PPE" and d.item in required for d in dets):
             return "non_compliant"
@@ -100,20 +114,31 @@ def status_of(dets: list[Detection], required: tuple[str, ...] = ITEMS) -> Statu
     return "to_verify"
 
 
+def required_report(dets: list[Detection], required: tuple[str, ...] = DEFAULT_REQUIRED) -> tuple[list[str], list[str]]:
+    """(missing, not_seen): required items with a No-PPE box, and required items with no box at all, in ``required``
+    order. Both empty for the boxes of a 2-class model, which do not say which item they are about (ppe-service also
+    empties them when the loaded model has no items, for a person without any box)."""
+    if any(d.item is None for d in dets):
+        return [], []
+    missing = [i for i in required if any(d.label == "No-PPE" and d.item == i for d in dets)]
+    seen = {d.item for d in dets}
+    return missing, [i for i in required if i not in seen]
+
+
 def associate(detections: list[Detection], persons: list[tuple[int, tuple[float, float, float, float]]],
               cfg: AssociationConfig = AssociationConfig()) -> tuple[list[PersonResult], int]:
     """Returns one result per person (input order) and the number of kept detections assigned to nobody."""
     per_person: dict[int, list[Detection]] = {pid: [] for pid, _ in persons}
     unassigned = 0
     for d in sorted(detections, key=lambda d: -d.score):
-        thr = cfg.no_ppe_threshold if d.label == "No-PPE" else cfg.ppe_threshold
-        if d.score < thr:
+        if d.score < cfg.threshold(d.label, d.item):
             continue
         pid = assign(d, persons, cfg.min_ioa)
         if pid is None:
             unassigned += 1
         else:
             per_person[pid].append(d)
-    results = [PersonResult(person_id=pid, status=status_of(per_person[pid], cfg.required), detections=per_person[pid])
+    results = [PersonResult(pid, status_of(per_person[pid], cfg.required), per_person[pid],
+                            *required_report(per_person[pid], cfg.required))
                for pid, _ in persons]
     return results, unassigned

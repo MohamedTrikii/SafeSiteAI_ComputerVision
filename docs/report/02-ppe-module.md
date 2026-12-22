@@ -171,3 +171,135 @@ Limite : l'absence de casque est bien détectée (rappel 0,94), l'absence de gil
 précision 0,43). La source Hard Hat Workers (environ la moitié des images) n'annote jamais les gilets : le modèle a
 appris des gilets et des torses visibles comme du fond. La correction relève des données (annoter les gilets sur un
 échantillon de ces images), pas du modèle : c'est le point de départ d'une troisième itération.
+
+## 2.9 Troisième itération CRISP-DM : modèle v3
+
+La v2 a laissé deux constats. Ils renvoient aux phases de **compréhension métier**, de **préparation des données** et
+de **modélisation** :
+
+| Constat de la v2 | Changement dans la v3 |
+|---|---|
+| Un chantier exige aussi des gants, des lunettes, des bottes ou un masque | **12 classes** : six équipements (casque, gilet, gants, lunettes, bottes, masque), chacun porté ou absent. Le service accepte les six dans `PPE_REQUIRED` |
+| Absence de gilet mal détectée : Hard Hat Workers n'annote jamais les gilets, et le modèle les apprend comme du fond | **loss fédérée** : pour chaque image, les classes que sa source n'annote pas sont retirées du calcul de la perte. Un gilet non annoté n'est plus appris comme du fond |
+| Les sources n'annotent pas les mêmes équipements | la préparation enregistre, pour chaque image, **les classes que sa source annote** (une classe compte si la source en a au moins 10 boîtes) |
+| Étiquettes bruitées | **nettoyage des images d'entraînement** : boîtes trop petites pour être vues (moins de 8 px à la taille d'entraînement), doublons, et étiquettes contradictoires (« casque » et « sans casque » sur la même personne). Environ 2 % des boîtes sont retirées |
+
+**Évaluation fédérée** : l'AP, le rappel et la précision de chaque classe sont calculés **seulement sur les images dont
+la source annote cette classe**. Sinon, un gilet correctement détecté sur une image Hard Hat Workers compterait comme une
+fausse alerte.
+
+**Comparaison avec la v2** :
+- Le découpage de validation est identique à celui de la v2, et celui de test l'est aussi à une image près (vérifié par
+  fichier d'origine) : le test v3 a une image de plus, qui ne contient que des masques.
+- Le nettoyage ne touche que les images d'entraînement.
+- Les résultats sont comparés avec les mêmes métriques regroupées PPE / No-PPE (casque et gilet seulement) que pour la
+  v1 et la v2.
+- La **règle de déploiement** reste la même, fixée avant l'entraînement : la v3 ne remplace la v2 que si son rappel
+  No-PPE est au moins égal (0,883) sans perte de précision (0,698).
+
+**Premier entraînement (run 1)** : 6 époques sur 12 seulement, la limite de 12 h d'une session Kaggle étant atteinte
+(78 min par époque). Son **évaluation** a surtout révélé une erreur de données, ce qui renvoie à la phase de
+**préparation** : la source C de PPE-Unified est elle-même une fusion de jeux d'un seul équipement (familles de fichiers
+casque, masque, gants...). La préparation la déclarait comme annotant tous ses équipements partout, si bien que des têtes
+nues et des mains non annotées étaient apprises comme du fond. Correction : un groupe d'annotation par famille de
+fichiers, et 3 180 images de lunettes inutilisables retirées.
+
+**Deuxième entraînement (run 2)**, sur les données corrigées : 12 époques en deux sessions Kaggle (15,1 h de T4), la
+seconde reprenant le point de sauvegarde de la première. Comparaison avec la v2 sur les **1 565 mêmes images de test**,
+chaque classe comptée seulement sur les images dont la source l'annote (d'où une précision de la v2 plus haute qu'en
+2.8 : 0,765 au lieu de 0,698, les gilets non annotés de Hard Hat Workers ne comptant plus comme fausses alertes) :
+
+| Test, 1 565 images | v2 | v3 run 2 |
+|---|---:|---:|
+| Équipement manquant (casque ou gilet), rappel | 0,883 | **0,889** |
+| Équipement manquant, précision | 0,765 | 0,765 |
+| **Tête nue (`no_helmet`), rappel** | **0,939** (80 manquées) | 0,910 (117 manquées) |
+| Gilet absent (`no_vest`), rappel | 0,665 | **0,804** |
+| mAP@50, toutes les classes du modèle | 0,824 (4 classes) | 0,759 (12 classes) |
+
+Les quatre nouveaux équipements, rappel / précision : bottes 0,70 / 0,85 et gants 0,76 / 0,64 (utilisables),
+lunettes 0,80 / 0,44 et masque 0,57 / 0,16 (une alerte sur deux, puis cinq sur six, serait fausse : inutilisables).
+
+**Décision (20/12/2026) : la v2 reste le modèle de ppe-service.** La v3 respecte la règle globale (à 0,001 près en
+précision), mais elle rate 37 têtes nues de plus, l'infraction la plus fréquente : les têtes nues sont 80 % des
+équipements manquants du test. La v3 est gardée comme démonstrateur six équipements (bottes et gants activables, masque
+et lunettes désactivés dans `PPE_REQUIRED`).
+
+**Analyse de la perte sur les têtes nues** : ppe102, source ajoutée pour la v3, porte 56 % des boîtes `no_helmet`
+d'entraînement, mais ses boîtes ne couvrent que les cheveux, sur des photos de bureau et des selfies. La v3 a donc appris
+une autre définition de « tête nue » que celle des chantiers. Seul un entraînement sans ppe102 peut le confirmer : c'est
+la quatrième itération.
+
+## 2.10 Quatrième itération CRISP-DM : modèle v4
+
+L'évaluation de la v3 renvoie à la **préparation des données** (retirer ppe102) et à la **modélisation** (garder ce qui a
+amélioré les gilets). Objectif : le rappel sur les têtes nues de la v2 et le rappel sur les gilets de la v3, dans un seul
+modèle.
+
+| Constat de la v3 | Changement dans la v4 |
+|---|---|
+| ppe102 enseigne une autre définition de « tête nue » | ppe102 et siabar retirés de l'entraînement : mêmes **4 sources** que la v2 |
+| Masque et lunettes inutilisables, et 12 classes coûtent en rappel sur le casque | retour aux **4 classes** de la v2 |
+| La loss fédérée et les étiquettes corrigées ont fait gagner 14 points de rappel sur les gilets | **gardées** |
+| Ancres de 16 px utiles pour les petits équipements (lunettes, masque), pas pour le casque | ancres par défaut, comme la v2 |
+
+Les données de la v4 sont celles de la v2 à une image près (9 997 images d'entraînement contre 9 998), avec les
+étiquettes corrigées de la v3. **Règle de déploiement**, fixée avant l'entraînement : rappel et précision sur les
+équipements manquants au moins égaux à ceux de la v2 (0,883 / 0,765), **et** rappel `no_helmet` au moins égal à celui
+de la v2 moins 0,01 (0,929).
+
+**Résultats** (12 époques en une session, 6,7 h de T4, meilleure époque 8 ; détail dans
+[docs/ppe-model.md](../ppe-model.md#model-v4-results)) :
+
+| Test, 1 565 images | v2 | v4 | Règle |
+|---|---:|---:|---|
+| Équipement manquant, rappel | 0,883 | **0,890** | respectée |
+| Équipement manquant, précision | 0,765 | **0,791** | respectée (60 fausses alertes de moins) |
+| **Tête nue, rappel** | **0,939** (80 manquées) | 0,917 (108 manquées) | **non respectée** (≥ 0,929) |
+| Gilet absent, rappel | 0,665 | **0,782** | |
+| mAP@50 (4 classes) | 0,824 | **0,870** | |
+
+Aucun seuil choisi sur la validation ne comble l'écart : au seuil 0,15, le rappel sur les têtes nues atteint 0,930 mais
+la précision tombe à 0,686. **Décision (21/12/2026) : la v2 reste en production.** La v4 est meilleure sur tous les
+autres chiffres.
+
+**Évaluation détaillée** : la perte n'est pas répartie au hasard.
+
+* Elle se concentre sur **UC-PPE** (15 des 28 têtes manquées en plus). Les données UC-PPE sont pourtant les mêmes que
+  pour la v2 (990 images, quatre classes annotées).
+* C'est un effet de **taille** : sur UC-PPE, la v4 trouve 31 % des têtes de moins de 16 px contre 65 % pour la v2
+  (validation : 0 % contre 28 %). Ce sont des têtes de 10 à 30 px dans des photos de 1 600 à 2 000 px, soit 5 à 15 px à
+  l'entrée du modèle. Au-delà de 64 px, les deux modèles sont égaux (0,98).
+* Sur Hard Hat Workers, dont les petites images (416 px) sont agrandies à 800 px, les deux modèles sont égaux.
+* La v3 avait la même faiblesse sur UC-PPE (40 têtes manquées contre 23 pour la v2), et retirer ppe102 ne l'a presque
+  pas changée (38 pour la v4). Le seul changement commun à la v3 et à la v4, absent de la v2, est
+  l'**augmentation « caméra »** : flou, bruit et compression JPEG (qualité 30 à 80), ajoutés pour imiter les flux
+  RTSP. Elle efface les quelques pixels d'une tête lointaine tout en gardant sa boîte comme cible.
+
+**Suite : retour à la modélisation (v4b).** Même entraînement que la v4, augmentation caméra désactivée, tout le reste
+identique : un seul facteur change, pour que le résultat confirme ou infirme la cause. Même règle de déploiement. Si
+la v4b la respecte, elle remplace la v2 dans ppe-service (phase de **déploiement**). Si elle ne la respecte pas, la
+cause est ailleurs (loss fédérée ou étiquettes de PPE-Unified), et la v2 reste en production.
+
+**Résultats de la v4b** (12 époques, 6,8 h de T4, meilleure époque 10 ; détail dans
+[docs/ppe-model.md](../ppe-model.md#model-v4b-results)) :
+
+| Test, 1 565 images | v2 | v4 | v4b | Règle |
+|---|---:|---:|---:|---|
+| Équipement manquant, rappel | 0,883 | **0,890** | 0,886 | respectée |
+| Équipement manquant, précision | 0,765 | 0,791 | **0,823** | respectée (133 fausses alertes de moins que la v2) |
+| **Tête nue, rappel** | **0,939** (80 manquées) | 0,917 (108) | 0,908 (120) | **non respectée** (≥ 0,929) |
+| Gilet absent, rappel | 0,665 | 0,782 | **0,798** | |
+| Têtes nues UC-PPE de moins de 16 px, rappel | **0,65** | 0,31 | 0,23 | |
+
+**Évaluation.** L'hypothèse est **réfutée** : sans flou, bruit ni compression JPEG, la v4b ne retrouve pas les petites
+têtes d'UC-PPE. L'augmentation caméra n'est donc pas la cause principale. Le seuil n'explique pas non plus l'écart :
+au seuil 0,45, la v4b égale la v2 sur la validation (précision 0,766, têtes nues 0,939), mais sur le test elle reste à
+0,922 sur les têtes nues. Choisir un seuil sur le test reviendrait à régler le modèle sur les données d'évaluation, ce
+que la méthode exclut. Restent deux causes possibles, communes à v3, v4 et v4b et absentes de la v2 : la loss fédérée
+et les données préparées pour la v3 (étiquettes de PPE-Unified corrigées).
+
+**Décision (22/12/2026) : la v2 reste en production**, comme prévu avant l'entraînement. Chaque nouveau test d'un
+facteur coûte environ 7 h de GPU. Pour les petites têtes, deux pistes sont plus utiles qu'un nouvel entraînement à
+l'aveugle : les images du chantier jugées dans la console (export P15, #29), qui ramènent le cycle vers les
+phases 2 et 3, et une inférence par tuiles sur les grandes images.

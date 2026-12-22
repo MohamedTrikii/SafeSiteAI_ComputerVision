@@ -5,21 +5,26 @@ Owner: Mohamed Triki. Two Kaggle notebooks:
 | Folder | Notebook | Kernel | Issues |
 |---|---|---|---|
 | `kaggle/ppe/` | [`prepare_ppe_data.ipynb`](prepare_ppe_data.ipynb) | `mtrikii/safesiteai-ppe-data-prep` (CPU, internet on) | P1, P2 |
-| `kaggle/ppe/train/` | [`train_ppe.ipynb`](train/train_ppe.ipynb) | `mtrikii/safesiteai-ppe4-training` (GPU, model v2) | P3, P4, P16 |
+| `kaggle/ppe/train/` | [`train_ppe.ipynb`](train/train_ppe.ipynb) | `mtrikii/safesiteai-ppe-v4b-training` (GPU, model v4b); v4: `mtrikii/safesiteai-ppe-v4-training`; v3: `mtrikii/safesiteai-ppe12-training` (+ `-s2`); v2: `mtrikii/safesiteai-ppe4-training` | P3, P4, P16, P17 |
 
 The data notebook merges 4 commercially usable sources. `CLASS_SCHEME` picks the classes:
 
 | Scheme | Classes | Output | Model |
 |---|---|---|---|
-| `"4class"` (default) | helmet, vest, no_helmet, no_vest | `safesiteai-ppe4-data`, read by the training kernel from the prep kernel's output (`kernel_sources`, nothing to publish) | **v2** |
+| `"12class"` (default) | helmet, vest, gloves, goggles, boots, mask, each also `no_*` | `safesiteai-ppe12-data`, read by the training kernel from the prep kernel's output (`kernel_sources`, nothing to publish) | v3; **v4** (cut down to 4 classes and 4 sources by the training notebook) |
+| `"4class"` | helmet, vest, no_helmet, no_vest | `safesiteai-ppe4-data` (same way) | v2 (kernel `mtrikii/safesiteai-ppe4-training`, version 2) |
 | `"2class"` | PPE, No-PPE | `safesiteai-ppe-data`, published as a private Kaggle Dataset | v1 (kernel `mtrikii/safesiteai-ppe-training`, version 3) |
 
-Both schemes keep the same images and the same train / val / test split (checked box by box), so v1 and v2 are tested
-on the same images.
+The images holding helmet or vest boxes keep the same train / val / test split in every scheme (checked image by
+image), so v1, v2 and v3 are tested on the same images for helmet and vest. The 12-class scheme adds the images that
+only hold the new items, and stores per image the classes its source labels (`annotated_category_ids`): the sources
+do not label the same items (Hard Hat Workers: heads only), and the training notebook only learns and evaluates on an
+image the classes its source labels (federated loss).
 
-> **Current model** (training version 3, dataset v2): test mAP@50 **0.890**, No-PPE recall **0.878** and precision
-> 0.672 at the threshold 0.30 chosen on val, 157 ms / image on a T4. Details and error analysis:
-> [docs/ppe-model.md](../../docs/ppe-model.md).
+> **Current model: v2** (`safesiteai-ppe4-training` version 2): No-PPE recall **0.883** and precision 0.698 (helmet
+> and vest merged, same test images as v1: 0.878 / 0.672) at the threshold 0.40 chosen on val, 259 ms / image on a T4.
+> Model v3 (six items) is trained but not deployed; model v4 (v2's classes, v3's method) is the next candidate.
+> Details and error analysis: [docs/ppe-model.md](../../docs/ppe-model.md).
 
 All commands run from the **repo root** (`safesiteai/`).
 
@@ -144,16 +149,20 @@ Then share it: dataset page > **Settings** > **Sharing** > add Ibrahim and Skand
 
 ## 6. Training (P3, P16)
 
-The prep kernel must have run with `CLASS_SCHEME = "4class"` first (its output is mounted by the training kernel).
+The prep kernel must have run with the matching `CLASS_SCHEME` first (`"12class"` for v3; its output is mounted by
+the training kernel). Run it again after a change of scheme: `py -m kaggle kernels push -p kaggle/ppe` (CPU).
 
 ```bash
-py -m kaggle kernels push -p kaggle/ppe/train --accelerator NvidiaTeslaT4   # T4: fast mixed precision, about 7 h
-py -m kaggle kernels status mtrikii/safesiteai-ppe4-training
-py -m kaggle kernels output mtrikii/safesiteai-ppe4-training -p ../kaggle-out/train-v4
+py -m kaggle kernels push -p kaggle/ppe/train --accelerator NvidiaTeslaT4   # T4: fast mixed precision, 7 to 10 h
+py -m kaggle kernels status mtrikii/safesiteai-ppe-v4b-training
+py -m kaggle kernels output mtrikii/safesiteai-ppe-v4b-training -p ../kaggle-out/train-v9 --file-pattern '^(?!last\.pth)'
 ```
 
 `train_ppe.ipynb` takes its classes from the attached dataset (`DATASET_SLUG`), so the same notebook trains v1
-(`safesiteai-ppe-data`) or v2 (`safesiteai-ppe4-data`). Settings of model v2 and why: [docs/ppe-model.md](../../docs/ppe-model.md#model-v2-ready-to-train).
+(`safesiteai-ppe-data`), v2 (`safesiteai-ppe4-data`) or v3 (`safesiteai-ppe12-data`). Model v4 reads the v3 data and keeps only
+`KEEP_CLASSES` (helmet, vest, no_helmet, no_vest) and the sources not in `EXCLUDE_SOURCES` (ppe102, siabar);
+set both to `None` / `()` for v3. Model v4b is v4 with `CAMERA_AUG` reduced to gamma. Settings and results:
+[docs/ppe-model.md](../../docs/ppe-model.md).
 Outputs:
 
 * `ppe_fasterrcnn_best.pth`: best epoch on val (0.5 · mAP@50 + 0.5 · mean AP50 of the missing-PPE classes), with
@@ -166,17 +175,24 @@ Outputs:
 * `predictions.pt`: raw val / test predictions, for the P4 error analysis without a GPU.
 * `loss_curves.png`, `map_curves.png`, `samples/`.
 
-**Time budget.** After the first epoch the notebook checks that `NUM_EPOCHS` fit in `TIME_BUDGET_H` (9 h); if not,
-it trains fewer epochs and stretches the cosine learning-rate schedule over them, so the rate still decays fully.
+**Time budget.** Training stops at `TIME_BUDGET_H` (10 h). v4 (about 40 min per epoch) fits in one session
+(`FIT_ONE_SESSION = True`). The 12 epochs of v3 (78 min each) needed **two sessions**:
+with `FIT_ONE_SESSION = False` the learning-rate schedule stays planned over `NUM_EPOCHS`, the first session prints
+`NOT FINISHED`, and the second one resumes it (below). Only the second session's model and metrics are final. With
+`FIT_ONE_SESSION = True` the notebook trains fewer epochs and stretches the schedule over them.
 
 **Resume a stopped run.** Add the stopped version's output as an input of the notebook (Add Input > Your Work >
-`safesiteai-ppe4-training`, that version), set `RESUME_FROM` in the top cell to its `last.pth` (for example
-`"/kaggle/input/safesiteai-ppe4-training/last.pth"`; check the mount path in the input panel) and run again:
+`safesiteai-ppe12-training`, that version), set `RESUME_FROM` in the top cell to its `last.pth` (for example
+`"/kaggle/input/safesiteai-ppe12-training/last.pth"`; check the mount path in the input panel) and run again:
 weights, optimizer, scheduler, history and the best checkpoint come back and training goes on from the next epoch.
 Set it back to `None` for a new run.
 
 Note the Kaggle notebook version and the dataset version (`DATASET_VERSION`) in the PR. Do not open the notebook's
 `/edit` page during a run: it starts an interactive GPU session that takes the GPU.
+
+**Compare two models** on the same images and labelled classes, with one threshold per class chosen on val (CPU):
+`py kaggle/ppe/eval/compare_models.py ../kaggle-out/train-v4 ../kaggle-out/train-v8` (v2 against v4).
+`kaggle kernels output` can fail with `MemoryError` on `last.pth` (330 MB): `--file-pattern '^(?!last\.pth)'` skips it.
 
 ## 7. Error analysis (P4)
 

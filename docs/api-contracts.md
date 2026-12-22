@@ -183,8 +183,10 @@ curl -F "image=@site.jpg" \
 {
   "image_id": "3f2b9c0e8d7a4b1c9e6f5a4d3c2b1a00",
   "ppe": [
-    { "person_id": 1, "status": "compliant",
-      "detections": [ { "label": "PPE", "box": [100.0, 150.0, 220.0, 232.5], "score": 0.81 } ] }
+    { "person_id": 1, "status": "non_compliant",
+      "detections": [ { "label": "No-PPE", "item": "helmet", "box": [130.0, 150.0, 190.0, 210.0], "score": 0.88 },
+                      { "label": "PPE", "item": "vest", "box": [110.0, 220.0, 215.0, 330.0], "score": 0.79 } ],
+      "missing": ["helmet"], "not_seen": [] }
   ],
   "processing_ms": 0.08
 }
@@ -192,11 +194,14 @@ curl -F "image=@site.jpg" \
 
 | `status` | Meaning |
 |---|---|
-| `compliant` | PPE detected, no `No-PPE` |
-| `non_compliant` | at least one `No-PPE` detection |
-| `to_verify` | nothing conclusive (no detection, low confidence): human review |
+| `compliant` | every required item (`PPE_REQUIRED`, default helmet and vest) is seen worn, none is seen missing |
+| `non_compliant` | at least one required item is seen missing (listed in `missing`) |
+| `to_verify` | nothing conclusive: a required item is not seen at all (listed in `not_seen`), or no detection: human review |
 
-`label` is exactly `"PPE"` or `"No-PPE"`. **Errors**: `422` if `persons` is not a valid `Person` array.
+`label` is exactly `"PPE"` (item worn) or `"No-PPE"` (item missing). `item` (`helmet`, `vest`, `gloves`, `goggles`,
+`boots`, `mask`) says which item a box is about; it is `null`, and `missing` / `not_seen` are empty, with the 2-class
+model v1, which does not tell the items apart (its rule: any `No-PPE` = `non_compliant`, any `PPE` = `compliant`).
+**Errors**: `422` if `persons` is not a valid `Person` array.
 
 ---
 
@@ -287,8 +292,9 @@ One entry per (person, vehicle) pair.
 | Model | Fields |
 |---|---|
 | `Person` | `id: int`, `box: Box`, `score: float`, `track_id: int \| null` |
-| `PPEDetection` | `label: "PPE" \| "No-PPE"`, `box: Box`, `score: float` |
-| `PPEResult` | `person_id: int`, `status: "compliant" \| "non_compliant" \| "to_verify"`, `detections: PPEDetection[]` |
+| `PPEDetection` | `label: "PPE" \| "No-PPE"`, `box: Box`, `score: float`, `item: PPEItem \| null` |
+| `PPEResult` | `person_id: int`, `status: "compliant" \| "non_compliant" \| "to_verify"`, `detections: PPEDetection[]`, `missing: PPEItem[]`, `not_seen: PPEItem[]` |
+| `PPEItem` | `"helmet" \| "vest" \| "gloves" \| "goggles" \| "boots" \| "mask"` |
 | `Vehicle` | `id: int`, `label: str`, `box: Box`, `score: float` |
 | `Proximity` | `person_id: int`, `vehicle_id: int`, `distance_m: float`, `level: "safe" \| "warning" \| "danger"` |
 | `ZoneStatus` | `zone: str`, `type: "forbidden" \| "capacity"`, `count: int`, `max: int \| null`, `alert: bool` |
@@ -298,4 +304,5 @@ One entry per (person, vehicle) pair.
 | `Hazard` | `label: "fire" \| "smoke"`, `box: Box`, `score: float`, `level: "warning" \| "danger"` |
 | `AnalyzeResponse` | `image_id`, `persons`, `ppe`, `vehicles`, `proximity`, `zones`, `identities`, `behaviors`, `hazards`, `warnings: str[]`, `processing_ms` |
 
-Schema version: `0.2.0` (`SCHEMA_VERSION`, returned by `/health`).
+Schema version: `0.3.0` (`SCHEMA_VERSION`, returned by `/health`). 0.3.0 adds `PPEDetection.item`,
+`PPEResult.missing` and `PPEResult.not_seen`, all optional with defaults: clients of 0.2.0 keep working.
