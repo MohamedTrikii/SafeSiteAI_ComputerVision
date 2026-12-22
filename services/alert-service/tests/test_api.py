@@ -154,3 +154,15 @@ def test_internal_routes_need_the_worker_token(tmp_path):
 def test_internal_routes_closed_without_token(ctx):
     client, _ = ctx
     assert client.get("/internal/cameras", headers={"X-Worker-Token": ""}).status_code == 403
+
+
+def test_daily_compliance_counters(ctx):
+    client, _ = ctx
+    cam_id = setup(client)
+    for i in range(3):
+        frame(client, cam_id, i)                       # 1 person, helmet missing
+    frame(client, cam_id, 3, missing=())               # 1 person, compliant
+    [s] = client.get("/v1/stats", params={"since": "2026-12-21"}).json()
+    assert (s["day"], s["analyses"], s["person_checks"], s["violations"]) == ("2026-12-21", 4, 4, 3)
+    assert s["compliance_rate"] == 0.25
+    assert client.get("/v1/stats", params={"since": "2026-12-22"}).json() == []

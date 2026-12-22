@@ -312,6 +312,7 @@ All times are ISO 8601 **with a time zone**. Ids are strings chosen by the servi
 | `POST /v1/alerts/{alert_id}/seen` | | `Alert` (`new` / `escalated` → `seen`) |
 | `POST /v1/alerts/{alert_id}/decision` | `Decision` (JSON) | `Alert` (`seen` → `confirmed` or `rejected`; a `new` or `escalated` alert is marked `seen` first: decision from a notification) |
 | `POST /v1/alerts/{alert_id}/close` | | `Alert` (`confirmed` → `closed`) |
+| `GET /v1/stats` | query: `since` (date), `camera_id` | `ZoneDayStats[]`: daily counters per zone (compliance rate) |
 | `GET /v1/alerts/{alert_id}/history` | | audit trail: `[{"at", "from_status", "to_status", "by", "note"}]`, oldest first |
 | `GET /v1/alerts/{alert_id}/snapshot.jpg`, `/crop.jpg` | | JPEG |
 
@@ -323,7 +324,9 @@ the service has no token):
 | `GET /internal/cameras` | | `Camera[]` with the **full** stream URL (credentials included) |
 | `POST /internal/cameras/{camera_id}/status` | `{"status": "online" \| "offline" \| "unknown"}` | `Camera` (URL masked) |
 
-camera-worker (8009) serves only `GET /health` and `GET /v1/status` (state of each camera loop).
+camera-worker (8009) serves only `GET /health`, `GET /v1/status` (state of each camera loop) and
+`GET /v1/cameras/{camera_id}/frame.jpg` (newest analysed frame: background of the console's zone editor, 404 before
+the first analysis).
 
 A status change not allowed by `ALERT_TRANSITIONS` returns **409**. A camera `url` holding credentials is returned
 masked (`rtsp://***@10.0.0.5/stream1`): it is never sent back in clear.
@@ -430,6 +433,7 @@ A true violation needs `action`; a false alarm needs `reason` (else 422). **Resp
 | `Decision` | `verdict: "true_violation" \| "false_alarm"`, `reason: "ppe_worn" \| "not_a_person" \| "outside_zone" \| "blurry_image" \| "other" \| null`, `action: "verbal_reminder" \| "task_stopped" \| "ppe_provided" \| "training" \| "other" \| null`, `comment: str \| null`, `by: str`, `at: time` |
 | `Alert` | `id`, `camera_id`, `rule_id`, `kind: "missing_ppe" \| "forbidden_zone" \| "capacity" \| "vehicle_proximity"`, `severity: "danger" \| "warning"`, `status: "new" \| "seen" \| "escalated" \| "confirmed" \| "rejected" \| "closed"`, `person_track_id: int \| null`, `missing: PPEItem[]`, `detail: str`, `first_seen`, `confirmed_at`, `last_seen`, `snapshot: str`, `crop: str \| null`, `decision: Decision \| null` |
 | `Observation` | `camera_id: str`, `captured_at: time`, `analysis: AnalyzeResponse` |
+| `ZoneDayStats` | `camera_id`, `rule_id`, `day: date`, `analyses: int`, `person_checks: int`, `violations: int`, `compliance_rate: float \| null` (computed: 1 − violations / person_checks) |
 
 Schema version: `0.4.0` (`SCHEMA_VERSION`, returned by `/health`). 0.4.0 adds the HSE console models (`Camera`,
 `ZoneRule`, `Alert`, `Decision`, `Observation` and their enums), used by alert-service only: no existing model

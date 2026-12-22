@@ -145,3 +145,14 @@ def test_http_status():
     with TestClient(create_app(sup)) as client:
         assert client.get("/health").json()["service"] == "camera-worker"
         assert client.get("/v1/status").json()["cameras"]["a"]["state"] == "starting"
+
+
+def test_latest_frame_route():
+    clients, src = FakeClients([cam("a")]), FakeSource()
+    sup = Supervisor(clients, sync_s=3600, loop_factory=lambda c: NoThreadLoop(c, clients, open_source=lambda u: src))
+    with TestClient(create_app(sup)) as client:
+        assert client.get("/v1/cameras/a/frame.jpg").status_code == 404     # nothing analysed yet
+        src.frames = [(1.0, IMG)]
+        sup.loops["a"].step()
+        r = client.get("/v1/cameras/a/frame.jpg")
+        assert r.status_code == 200 and r.content[:2] == b"\xff\xd8"          # JPEG

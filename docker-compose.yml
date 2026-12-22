@@ -114,5 +114,8 @@ services:
     ports: ["8501:8501"]
     environment:
       ORCHESTRATOR_URL: http://orchestrator:8000
+      ALERT_SERVICE_URL: http://alert-service:8007   # HSE console pages (#28)
+      CAMERA_WORKER_URL: http://camera-worker:8009
     depends_on:
       orchestrator: { condition: service_healthy }
+      alert-service: { condition: service_healthy }

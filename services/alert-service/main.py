@@ -25,7 +25,7 @@ import logging
 import os
 import re
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -38,7 +38,7 @@ from pydantic import ValidationError
 
 from confirm import Confirmer, Raise, Update
 from evidence import save as save_evidence
-from rules import violations
+from rules import violations, zone_checks
 from shared.schemas import (
     ALERT_TRANSITIONS,
     Alert,
@@ -50,6 +50,7 @@ from shared.schemas import (
     HealthResponse,
     Observation,
     Severity,
+    ZoneDayStats,
     ZoneRule,
     ZoneRuleCreate,
 )
@@ -119,6 +120,10 @@ class Service:
             return []
         rules = {r.id: r for r in self.store.rules(cam.id)}
         found = violations(list(rules.values()), obs.analysis, obs.captured_at, self.tz)
+        day = obs.captured_at.astimezone(self.tz).date()
+        for rule_id, (checked, bad) in zone_checks(list(rules.values()), obs.analysis, obs.captured_at, self.tz,
+                                                   found).items():
+            self.store.count(cam.id, rule_id, day, checked, bad)
         persons = [tuple(p.box) for p in obs.analysis.persons]
         out = []
         for ev in self.confirmer.observe(cam.id, obs.captured_at, found):
@@ -287,6 +292,10 @@ def create_app(service: Service | None = None) -> FastAPI:
         except (UnidentifiedImageError, OSError):
             raise HTTPException(422, "image: not a readable jpg / png") from None
         return {"alerts": [a.model_dump(mode="json") for a in svc.observe(obs, img)]}
+
+    @app.get("/v1/stats", response_model=list[ZoneDayStats])
+    def zone_stats(since: date | None = None, camera_id: str | None = None):
+        return svc.store.stats(since, camera_id)
 
     # alerts --------------------------------------------------------------------------------------------------
     @app.get("/v1/alerts", response_model=list[Alert])

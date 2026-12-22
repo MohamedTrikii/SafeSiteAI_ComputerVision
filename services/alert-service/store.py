@@ -9,10 +9,10 @@ from __future__ import annotations
 import sqlite3
 import threading
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
-from shared.schemas import Alert, Camera, ZoneRule
+from shared.schemas import Alert, Camera, ZoneDayStats, ZoneRule
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS cameras (id TEXT PRIMARY KEY, data TEXT NOT NULL);
@@ -24,6 +24,10 @@ CREATE INDEX IF NOT EXISTS alerts_by_time ON alerts (confirmed_at DESC);
 CREATE TABLE IF NOT EXISTS alert_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT, alert_id TEXT NOT NULL, at TEXT NOT NULL,
     from_status TEXT, to_status TEXT NOT NULL, by TEXT NOT NULL, note TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS zone_stats (
+    camera_id TEXT NOT NULL, rule_id TEXT NOT NULL, day TEXT NOT NULL,
+    analyses INTEGER NOT NULL, person_checks INTEGER NOT NULL, violations INTEGER NOT NULL,
+    PRIMARY KEY (camera_id, rule_id, day));
 """
 
 
@@ -115,6 +119,25 @@ class Store:
         rows = self._run("SELECT at, from_status, to_status, by, note FROM alert_log WHERE alert_id = ? ORDER BY id",
                          (alert_id,))
         return [dict(r) for r in rows]
+
+    # daily counters per zone (compliance rate)
+    def count(self, camera_id: str, rule_id: str, day: date, person_checks: int, violations: int) -> None:
+        self._run("INSERT INTO zone_stats VALUES (?, ?, ?, 1, ?, ?) ON CONFLICT (camera_id, rule_id, day) DO UPDATE "
+                  "SET analyses = analyses + 1, person_checks = person_checks + excluded.person_checks, "
+                  "violations = violations + excluded.violations",
+                  (camera_id, rule_id, day.isoformat(), person_checks, violations))
+
+    def stats(self, since: date | None = None, camera_id: str | None = None) -> list[ZoneDayStats]:
+        where, args = [], []
+        if since is not None:
+            where.append("day >= ?")
+            args.append(since.isoformat())
+        if camera_id is not None:
+            where.append("camera_id = ?")
+            args.append(camera_id)
+        rows = self._run("SELECT * FROM zone_stats" + (" WHERE " + " AND ".join(where) if where else "")
+                         + " ORDER BY day, camera_id, rule_id", tuple(args))
+        return [ZoneDayStats(**dict(r)) for r in rows]
 
     def close(self) -> None:
         with self._lock:

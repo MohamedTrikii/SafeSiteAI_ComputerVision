@@ -94,6 +94,7 @@ class CameraLoop:
         self.cam, self.clients, self.open_source = cam, clients, open_source
         self.offline_after_s, self.reconnect_s, self.clock = offline_after_s, reconnect_s, clock
         self.source: Source | None = None
+        self.last_jpeg: bytes | None = None        # newest analysed frame, for the console's zone editor
         self.st = LoopState(started_at=clock())
         self._last_t = 0.0
         self._stop = threading.Event()
@@ -119,6 +120,7 @@ class CameraLoop:
         begin = self.clock()
         try:
             jpeg = to_jpeg(img)
+            self.last_jpeg = jpeg
             analysis = self.clients.analyze(jpeg)
             alerts = self.clients.observe(self.cam.id, datetime.fromtimestamp(t, timezone.utc), analysis, jpeg)
             self.st.analyses += 1
