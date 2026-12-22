@@ -331,3 +331,26 @@ Deux choix de la phase de déploiement découlent directement de l'**évaluation
 
 La boucle complète de CRISP-DM devient ainsi automatique : **déploiement → décisions du terrain → nouvelles données
 annotées → préparation → modélisation → évaluation → déploiement**.
+
+**Retour aux données (P15).** Chaque décision du responsable devient une étiquette :
+
+| Décision | Étiquette de la boîte « équipement manquant » du modèle |
+|---|---|
+| vraie infraction | `no_<équipement>` : exemple positif, vérifié sur le terrain |
+| fausse alerte, raison « équipement porté » | `<équipement>` : **exemple difficile**, l'erreur exacte du modèle |
+| fausse alerte, autre raison (hors zone, image floue…) | non exportée : aucune boîte ne peut être étiquetée ; la raison est gardée dans le manifeste |
+
+L'export (`GET /v1/export` d'alert-service) suit le format COCO des sources Roboflow : le carnet de préparation le
+lit comme une source de plus (`field`), versée entièrement dans le train, pour que la validation et le test restent
+ceux des modèles v1 à v4 et que la comparaison reste valable. Trois choix répondent aux limites vues en phase 5 et
+aux contraintes du terrain :
+
+* **seuls les équipements jugés sont étiquetés** ; le préfixe du nom de fichier (`helmet__`) sert de groupe
+  d'annotation, et les autres classes ne sont pas apprises comme du fond sur ces images ;
+* **l'image garde la taille du cadre**, grisée hors de la personne jugée : l'entraînement ramène le petit côté à
+  800 px, et un gros plan seul serait agrandi environ 9 fois. Les têtes restent à leur échelle réelle, celle où le
+  modèle v4 a perdu du rappel (section 2.10) ;
+* **vie privée** : les visages sont pixellisés avant l'écriture de l'image (zone du visage sous chaque boîte de
+  tête, haut des personnes sans tête détectée) ; les alertes masque et lunettes, portés sur le visage, ne sont pas
+  exportées ; les preuves des alertes terminées sont supprimées après `RETENTION_DAYS` (90 jours par défaut), et
+  chaque suppression est tracée dans l'historique de l'alerte.

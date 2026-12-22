@@ -25,6 +25,7 @@ class Violation:
     missing: tuple[str, ...] = ()
     box: tuple[float, ...] | None = None    # the person's box, for the close-up
     track_id: int | None = None
+    person_id: int | None = None            # id in this analysis: which PPE result the alert is about
 
     @property
     def severity(self) -> str:
@@ -77,7 +78,7 @@ def violations(rules: list[ZoneRule], analysis: AnalyzeResponse, at: datetime, t
             continue
         people = [p for p in analysis.persons if inside(foot_point(p.box), rule.polygon)]
         for p in people:
-            base = dict(rule_id=rule.id, subject=subject(p), box=tuple(p.box), track_id=p.track_id)
+            base = dict(rule_id=rule.id, subject=subject(p), box=tuple(p.box), track_id=p.track_id, person_id=p.id)
             if rule.forbidden:
                 out.append(Violation(kind="forbidden_zone", detail=f"person in forbidden zone {rule.name}", **base))
             res = ppe.get(p.id)

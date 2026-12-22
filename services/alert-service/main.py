@@ -14,6 +14,8 @@ ESCALATION_DANGER_S        120                       a ``new`` danger alert is e
 ESCALATION_WARNING_S       300                       same for a warning
 ESCALATION_CHECK_S         15                        how often escalations are checked
 SITE_TZ                    Africa/Tunis              time zone of the zone rules' active hours
+RETENTION_DAYS             90                        evidence of rejected / closed alerts is deleted after this many
+                                                     days (0 = kept); the alert and its audit trail stay
 WORKER_TOKEN               (empty: closed)           shared secret of camera-worker for the /internal routes
 """
 
@@ -24,6 +26,7 @@ import io
 import logging
 import os
 import re
+import shutil
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -38,6 +41,8 @@ from pydantic import ValidationError
 
 from confirm import Confirmer, Raise, Update
 from evidence import save as save_evidence
+from review import export as export_reviews
+from review import save_review
 from rules import violations, zone_checks
 from shared.schemas import (
     ALERT_TRANSITIONS,
@@ -74,13 +79,14 @@ class Service:
     """Everything the routes share; built once by create_app (a fresh one per test)."""
 
     def __init__(self, db: str, evidence_dir: str, k: int, n: int, cooldown_s: float,
-                 escalation_s: dict[str, float], tz: str, worker_token: str = ""):
+                 escalation_s: dict[str, float], tz: str, worker_token: str = "", retention_days: float = 90):
         self.store = Store(db)
         self.worker_token = worker_token
         self.evidence_dir = Path(evidence_dir)
         self.confirmer = Confirmer(k, n, cooldown_s)
         self.escalation_s = escalation_s
         self.tz = ZoneInfo(tz)
+        self.retention = timedelta(days=retention_days) if retention_days > 0 else None
 
     @classmethod
     def from_env(cls) -> "Service":
@@ -91,7 +97,8 @@ class Service:
                    escalation_s={"danger": env_float("ESCALATION_DANGER_S", 120),
                                  "warning": env_float("ESCALATION_WARNING_S", 300)},
                    tz=os.getenv("SITE_TZ", "Africa/Tunis"),
-                   worker_token=os.getenv("WORKER_TOKEN", "").strip())
+                   worker_token=os.getenv("WORKER_TOKEN", "").strip(),
+                   retention_days=env_float("RETENTION_DAYS", 90))
 
     # lifecycle -----------------------------------------------------------------------------------------------
     def move(self, alert: Alert, to: str, by: str, note: str = "", **changes) -> Alert:
@@ -111,6 +118,22 @@ class Service:
         return done
 
     # observations --------------------------------------------------------------------------------------------
+    def purge(self, now: datetime | None = None) -> list[str]:
+        """Delete the evidence of finished alerts older than the retention period (P15: retention)."""
+        if self.retention is None:
+            return []
+        limit = (now or datetime.now(timezone.utc)) - self.retention
+        done = []
+        for status in ("rejected", "closed"):
+            for a in self.store.alerts(status=status, limit=1_000_000):
+                folder = self.evidence_dir / a.id
+                if a.last_seen < limit and folder.is_dir():
+                    shutil.rmtree(folder, ignore_errors=True)
+                    self.store.log(a.id, a.status, a.status, SYSTEM,
+                                   f"evidence deleted: retention {self.retention.days} days")
+                    done.append(a.id)
+        return done
+
     def observe(self, obs: Observation, image: Image.Image) -> list[Alert]:
         cam = self.store.camera(obs.camera_id)
         if cam is None:
@@ -131,6 +154,8 @@ class Service:
                 v, aid = ev.violation, new_id("al")
                 snapshot, crop = save_evidence(image, self.evidence_dir / aid, rules[v.rule_id].polygon, persons,
                                                v.box, v.detail)
+                if v.kind == "missing_ppe" and v.person_id is not None:     # training close-up (P15)
+                    save_review(image, self.evidence_dir / aid, obs.analysis, v.person_id)
                 alert = Alert(id=aid, camera_id=cam.id, rule_id=v.rule_id, kind=v.kind, severity=v.severity,
                               person_track_id=v.track_id, missing=list(v.missing), detail=v.detail,
                               first_seen=ev.first_seen, confirmed_at=ev.confirmed_at, last_seen=ev.confirmed_at,
@@ -159,13 +184,18 @@ def create_app(service: Service | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         async def escalation_loop():
+            purged_at = 0.0
             while True:
                 await asyncio.sleep(env_float("ESCALATION_CHECK_S", 15))
                 try:
                     for a in svc.escalate_due():
                         log.warning("alert %s escalated", a.id)
+                    if asyncio.get_running_loop().time() - purged_at >= 3600:      # retention: once an hour
+                        purged_at = asyncio.get_running_loop().time()
+                        if done := svc.purge():
+                            log.info("retention: evidence of %d alerts deleted", len(done))
                 except Exception:              # keep the loop alive; the next round retries
-                    log.exception("escalation check failed")
+                    log.exception("escalation / retention check failed")
         task = asyncio.create_task(escalation_loop())
         log.info("ready: k=%d of n=%d, cooldown %g s, escalation %s, site time zone %s",
                  svc.confirmer.k, svc.confirmer.n, svc.confirmer.cooldown_s, svc.escalation_s, svc.tz)
@@ -341,6 +371,23 @@ def create_app(service: Service | None = None) -> FastAPI:
         if not path.is_file():
             raise HTTPException(404, f"no {name} for alert {alert_id}")
         return FileResponse(path, media_type="image/jpeg")
+
+    # training data (P15) -----------------------------------------------------------------------------------
+    @app.get("/v1/export")
+    def export(since: datetime | None = None, until: datetime | None = None, camera_id: str | None = None):
+        """Reviewed missing-PPE alerts as a COCO zip for kaggle/ppe/prepare_ppe_data.ipynb (source "field")."""
+        for name, t in (("since", since), ("until", until)):
+            if t is not None and t.tzinfo is None:
+                raise HTTPException(422, f"{name}: give a time zone, e.g. 2026-12-21T09:00:00+01:00")
+        done = [a for s in ("confirmed", "closed", "rejected")
+                for a in svc.store.alerts(status=s, camera_id=camera_id, since=since, limit=1_000_000)
+                if until is None or a.confirmed_at < until]
+        data, summary = export_reviews(done, svc.evidence_dir)
+        log.info("export: %d reviewed alerts, %d images, %d boxes", summary["alerts"], summary["images"],
+                 summary["boxes"])
+        return Response(data, media_type="application/zip", headers={
+            "Content-Disposition": 'attachment; filename="safesiteai-field-reviews.zip"',
+            "X-Export-Images": str(summary["images"])})
 
     return app
 
