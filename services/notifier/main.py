@@ -25,6 +25,7 @@ SITE_TZ                  Africa/Tunis                   time shown in the messag
 NOTIFY_POLL_S            5                              how often alert-service is read
 NOTIFY_MAX_AGE_S         3600                           older alerts are not notified (e.g. after a long stop)
 NOTIFY_MAX_ATTEMPTS      3                              tries per recipient, channel and event
+DIGEST_TIME              18:00                          daily e-mail summary, site time (empty = off)
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ import logging
 import os
 import threading
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -69,8 +70,15 @@ class AlertService:
         r.raise_for_status()
         return r
 
-    def alerts(self, status: str, since: datetime) -> list[dict]:
-        return self._get("/v1/alerts", status=status, since=since.isoformat(), limit=1000).json()
+    def alerts(self, status: str | None, since: datetime) -> list[dict]:
+        params = {"since": since.isoformat(), "limit": 1000} | ({"status": status} if status else {})
+        return self._get("/v1/alerts", **params).json()
+
+    def stats(self, since: date) -> list[dict]:
+        return self._get("/v1/stats", since=since.isoformat()).json()
+
+    def cameras(self) -> list[dict]:
+        return self._get("/v1/cameras").json()
 
     def alert(self, alert_id: str) -> dict:
         return self._get(f"/v1/alerts/{alert_id}").json()
@@ -81,11 +89,14 @@ class AlertService:
         except httpx.HTTPStatusError:
             return None
 
-    def rule(self, camera_id: str, rule_id: str) -> dict | None:
+    def rules(self, camera_id: str) -> list[dict]:
         try:
-            return next((r for r in self._get(f"/v1/cameras/{camera_id}/rules").json() if r["id"] == rule_id), None)
+            return self._get(f"/v1/cameras/{camera_id}/rules").json()
         except httpx.HTTPStatusError:
-            return None
+            return []
+
+    def rule(self, camera_id: str, rule_id: str) -> dict | None:
+        return next((r for r in self.rules(camera_id) if r["id"] == rule_id), None)
 
     def image(self, path: str | None) -> bytes | None:
         if not path:
@@ -102,10 +113,11 @@ class AlertService:
 class Service:
     def __init__(self, store: Store, alerts: AlertService, telegram: Telegram | None, mailer: Mailer | None,
                  console_url: str = "http://localhost:8501", tz: str = "Africa/Tunis", max_age_s: float = 3600,
-                 max_attempts: int = 3):
+                 max_attempts: int = 3, digest_at: time | None = time(18, 0)):
         self.store, self.alerts, self.telegram, self.mailer = store, alerts, telegram, mailer
         self.console_url, self.tz = console_url.rstrip("/"), ZoneInfo(tz)
         self.max_age, self.max_attempts = timedelta(seconds=max_age_s), max_attempts
+        self.digest_at = digest_at
         self.last_poll: datetime | None = None
         self.last_error = ""
 
@@ -122,7 +134,8 @@ class Service:
                    Telegram(token) if token else None, mailer,
                    console_url=os.getenv("CONSOLE_URL", "http://localhost:8501"),
                    tz=os.getenv("SITE_TZ", "Africa/Tunis"), max_age_s=env_float("NOTIFY_MAX_AGE_S", 3600),
-                   max_attempts=int(env_float("NOTIFY_MAX_ATTEMPTS", 3)))
+                   max_attempts=int(env_float("NOTIFY_MAX_ATTEMPTS", 3)),
+                   digest_at=time.fromisoformat(d) if (d := os.getenv("DIGEST_TIME", "18:00").strip()) else None)
 
     def channels(self, r: Recipient) -> list[str]:
         out = []
@@ -201,6 +214,43 @@ class Service:
             out.append(n)
         return out
 
+    # daily summary -------------------------------------------------------------------------------------------
+    def digest(self, now: datetime | None = None, force: bool = False) -> list[Notification]:
+        """E-mail summary of the day to every recipient with an e-mail, once a day after DIGEST_TIME (site time).
+        force: send now (console button, tests), without marking the day as done."""
+        now = now or datetime.now(timezone.utc)
+        local = now.astimezone(self.tz)
+        day = local.date()
+        due = self.digest_at is not None and local.time() >= self.digest_at and \
+            self.store.get("digest_day") != day.isoformat()
+        if self.mailer is None or not (force or due):
+            return []
+        alerts = self.alerts.alerts(None, datetime.combine(day, time(0), self.tz))
+        stats = [s for s in self.alerts.stats(day) if s["day"] == day.isoformat()]
+        cameras = {c["id"]: c["name"] for c in self.alerts.cameras()}
+        rules = {r["id"]: r["name"] for cid in {s["camera_id"] for s in stats} for r in self.alerts.rules(cid)}
+        out = []
+        for r in self.store.recipients():
+            if not (r.enabled and r.email):
+                continue
+            rd = r.model_dump()
+            mine = [a for a in alerts if msg.concerns(rd, a)]
+            zones = [s for s in stats if (not r.camera_ids or s["camera_id"] in r.camera_ids)
+                     and (not r.rule_ids or s["rule_id"] in r.rule_ids)]
+            subject, body = msg.digest(day, mine, zones, cameras, rules, f"{self.console_url}/")
+            try:
+                self.mailer.send(r.email, subject, body, None)
+                n = Notification(alert_id=None, recipient_id=r.id, channel="email", event="digest", at=now, ok=True)
+            except ChannelError as e:
+                n = Notification(alert_id=None, recipient_id=r.id, channel="email", event="digest", at=now, ok=False,
+                                 detail=str(e))
+            self.store.log(n)
+            out.append(n)
+        if due and not force:
+            self.store.set("digest_day", day.isoformat())
+            log.info("daily summary sent to %d recipients", len(out))
+        return out
+
     # Telegram updates ----------------------------------------------------------------------------------------
     def handle(self, update: dict) -> None:
         if "callback_query" in update:
@@ -265,6 +315,7 @@ class Service:
         while not stop.wait(every_s):
             try:
                 self.poll()
+                self.digest()
                 self.last_error = ""
             except Exception as e:                 # alert-service down: retry at the next round
                 self.last_error = f"alert-service: {type(e).__name__}: {e}"
@@ -339,6 +390,13 @@ def create_app(service: Service | None = None, background: bool = True) -> FastA
             raise HTTPException(409, "no channel available: set TELEGRAM_BOT_TOKEN / SMTP_HOST on the notifier, "
                                      "and a Telegram id or an e-mail on the recipient")
         return svc.test(r)
+
+    @app.post("/v1/digest", response_model=list[Notification])
+    def send_digest():
+        """Send today's summary now to every recipient with an e-mail (the evening one is still sent)."""
+        if svc.mailer is None:
+            raise HTTPException(409, "e-mail off: set SMTP_HOST on the notifier")
+        return svc.digest(force=True)
 
     @app.get("/v1/notifications", response_model=list[Notification])
     def notifications(alert_id: str | None = None, since: datetime | None = None,

@@ -14,7 +14,7 @@ from console_client import ConsoleError
 LEVEL = {1: "1 · Chef de chantier", 2: "2 · Responsable HSE (escalade)", 3: "3 · Direction (2e escalade)"}
 SEV = {"danger": "Danger", "warning": "Avertissement"}
 CHANNEL = {"telegram": "Telegram", "email": "E-mail"}
-EVENT = {"new": "Nouvelle alerte", "escalated": "Escalade", "test": "Test"}
+EVENT = {"new": "Nouvelle alerte", "escalated": "Escalade", "test": "Test", "digest": "Résumé quotidien"}
 
 st.title("Notifications")
 api = console()
@@ -96,6 +96,16 @@ with st.expander("Ajouter un destinataire", expanded=not recipients):
                 st.rerun()
             except ConsoleError as e:
                 st.error(str(e))
+
+st.subheader("Résumé quotidien")
+st.caption("Chaque soir (18 h par défaut, DIGEST_TIME), un e-mail à chaque destinataire : alertes du jour de ses "
+           "caméras, décisions, conformité par zone et alertes encore à traiter.")
+if st.button("Envoyer le résumé du jour maintenant", icon=":material/mail:", disabled=not status["email"]):
+    try:
+        sent = api.digest()
+        st.success(f"Résumé envoyé à {sum(n['ok'] for n in sent)} destinataire(s) sur {len(sent)}.")
+    except ConsoleError as e:
+        st.error(str(e))
 
 st.subheader("Journal des envois")
 try:

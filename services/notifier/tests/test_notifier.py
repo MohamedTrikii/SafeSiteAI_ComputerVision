@@ -14,6 +14,7 @@ from main import AlertService, Service, create_app
 from store import Store
 
 NOW = datetime(2026, 12, 22, 9, 0, tzinfo=timezone.utc)
+T = NOW.isoformat()
 
 
 def alert(aid="al-1", status="new", camera="cam-1", rule="r-1", severity="warning", **kw):
@@ -35,8 +36,14 @@ class FakeAlertService:
         p = req.url.path
         if p == "/v1/alerts":
             self.queries.append(dict(req.url.params))
-            status = req.url.params["status"]
-            return httpx.Response(200, json=[a for a in self.alerts.values() if a["status"] == status])
+            status = req.url.params.get("status")
+            return httpx.Response(200, json=[a for a in self.alerts.values() if status in (None, a["status"])])
+        if p == "/v1/stats":
+            return httpx.Response(200, json=[{"camera_id": "cam-1", "rule_id": "r-1", "day": "2026-12-22",
+                                              "analyses": 100, "person_checks": 40, "violations": 4,
+                                              "compliance_rate": 0.9}])
+        if p == "/v1/cameras":
+            return httpx.Response(200, json=[{"id": "cam-1", "name": "Grue nord", "site": "Chantier A"}])
         if p.endswith("/snapshot.jpg"):
             return httpx.Response(200, content=b"\xff\xd8jpeg")
         if p == "/v1/cameras/cam-1":
@@ -231,3 +238,36 @@ def test_recipients_api(ctx):
     assert client.get("/v1/status").json()["email"] is False
     assert client.delete(f"/v1/recipients/{r['id']}").status_code == 204
     assert client.get(f"/v1/recipients/{r['id']}").status_code == 404
+
+
+def test_daily_summary_once_after_digest_time(ctx):
+    client, svc, fake, _, mail = ctx
+    add(client, name="Sami", email="sami@chantier.tn")
+    add(client, name="Autre chantier", email="autre@chantier.tn", camera_ids=["cam-9"])
+    add(client, name="Telegram seul", telegram_chat_id=11)
+    fake.alerts["al-1"] = alert(severity="danger", kind="forbidden_zone", missing=[],
+                                detail="personne en zone interdite · zone Levage")
+    fake.alerts["al-2"] = alert("al-2", status="rejected",
+                                decision={"verdict": "false_alarm", "reason": "ppe_worn", "by": "Sami", "at": T})
+    assert svc.digest(datetime(2026, 12, 22, 16, 0, tzinfo=timezone.utc)) == []            # 17:00 site time
+    evening = datetime(2026, 12, 22, 17, 30, tzinfo=timezone.utc)                           # 18:30 site time
+    sent = svc.digest(evening)
+    assert [n.event for n in sent] == ["digest", "digest"] and all(n.ok for n in sent)
+    by = {m["to"]: m for m in mail.sent}
+    body = by["sami@chantier.tn"]["body"]
+    assert by["sami@chantier.tn"]["subject"] == "SafeSiteAI - résumé du 22/12/2026 : 2 alerte(s), 1 à traiter"
+    assert "Alertes : 2 (dont 1 danger)" in body and "0 vraies infractions, 1 fausses alertes" in body
+    assert "Grue nord · Levage : 90 % (40 contrôles)" in body
+    assert "personne en zone interdite · zone Levage (Grue nord, nouvelle)" in body
+    assert "Alertes : 0" in by["autre@chantier.tn"]["body"]                                 # other cameras: nothing
+    assert "Conformité" not in by["autre@chantier.tn"]["body"]
+    assert svc.digest(evening + timedelta(hours=1)) == []                                   # once a day
+
+
+def test_digest_on_demand(ctx):
+    client, svc, _, _, mail = ctx
+    add(client, name="Sami", email="sami@chantier.tn")
+    assert [n["event"] for n in client.post("/v1/digest").json()] == ["digest"]
+    assert mail.sent[-1]["subject"].startswith("SafeSiteAI - résumé du")
+    svc.mailer = None
+    assert client.post("/v1/digest").status_code == 409

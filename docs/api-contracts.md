@@ -441,6 +441,7 @@ else to level 1 again. Each alert goes once per recipient, channel and event.
 | `POST /v1/recipients` | `RecipientCreate` (JSON) | `Recipient`, 201 (422 without any channel) |
 | `GET`, `PATCH`, `DELETE /v1/recipients/{id}` | `PATCH`: any `RecipientCreate` field | `Recipient` / 204 |
 | `POST /v1/recipients/{id}/test` | | `Notification[]`: one test message per channel (409 if none is available) |
+| `POST /v1/digest` | | `Notification[]`: today's summary e-mailed now (409 if e-mail is off) |
 | `GET /v1/notifications` | query: `alert_id`, `since` (time), `limit` (default 200) | `Notification[]`, newest first: delivery log |
 
 **Telegram**: annotated photo + caption (severity, kind, missing items, camera, site, zone, site time, detail) and
@@ -452,6 +453,10 @@ needs no public address.
 
 **E-mail**: subject `SafeSiteAI <severity> - <kind> - <camera>`, the same text, the annotated photo attached and a
 link `CONSOLE_URL/?alert=<id>` that opens the alert in the console.
+
+**Daily summary** (e-mail, every day after `DIGEST_TIME`, 18:00 site time): per recipient, the day's alerts of
+their cameras and zones (count, danger, judged, field precision), the compliance rate per zone and the alerts still
+open, with a link to the console.
 
 `POST /v1/recipients` (`RecipientCreate`):
 
@@ -488,7 +493,7 @@ link `CONSOLE_URL/?alert=<id>` that opens the alert in the console.
 | `Observation` | `camera_id: str`, `captured_at: time`, `analysis: AnalyzeResponse` |
 | `RecipientCreate` | `name`, `level: 1 \| 2 \| 3` (1 = site manager, 2 = HSE manager, 3 = director), `telegram_chat_id: int \| null`, `email: str \| null` (at least one of the two), `camera_ids: str[]`, `rule_ids: str[]` (empty = all), `severities: Severity[]`, `enabled: bool` |
 | `Recipient` | `RecipientCreate` + `id` |
-| `Notification` | `alert_id: str \| null` (null for a test), `recipient_id`, `channel: "telegram" \| "email"`, `event: "new" \| "escalated" \| "test"`, `at`, `ok: bool`, `detail: str` (error) |
+| `Notification` | `alert_id: str \| null` (null for a test), `recipient_id`, `channel: "telegram" \| "email"`, `event: "new" \| "escalated" \| "test" \| "digest"`, `at`, `ok: bool`, `detail: str` (error) |
 | `ZoneDayStats` | `camera_id`, `rule_id`, `day: date`, `analyses: int`, `person_checks: int`, `violations: int`, `compliance_rate: float \| null` (computed: 1 − violations / person_checks) |
 
 Schema version: `0.5.0` (`SCHEMA_VERSION`, returned by `/health`). 0.5.0 adds the notifier models (`Recipient`,

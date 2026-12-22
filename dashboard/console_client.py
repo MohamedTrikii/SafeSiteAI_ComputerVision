@@ -121,5 +121,8 @@ class Console:
     def test_recipient(self, rid: str) -> list[dict]:
         return self._notifier("POST", f"/v1/recipients/{rid}/test", "Message de test")
 
+    def digest(self) -> list[dict]:
+        return self._notifier("POST", "/v1/digest", "Résumé du jour")
+
     def notifications(self, limit: int = 100) -> list[dict]:
         return self._notifier("GET", "/v1/notifications", "Journal des envois", params={"limit": limit})

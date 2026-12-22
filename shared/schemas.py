@@ -363,7 +363,7 @@ class ZoneDayStats(BaseModel):
 # Additions only: the models above are unchanged.
 # ---------------------------------------------------------------------------
 Channel = Literal["telegram", "email"]
-NotificationEvent = Literal["new", "escalated", "test"]
+NotificationEvent = Literal["new", "escalated", "test", "digest"]   # digest = daily e-mail summary
 
 
 class RecipientCreate(BaseModel):

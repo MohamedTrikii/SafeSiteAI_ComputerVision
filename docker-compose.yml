@@ -80,6 +80,7 @@ services:
       ALERT_SERVICE_URL: http://alert-service:8007
       CONSOLE_URL: ${CONSOLE_URL:-http://localhost:8501}   # link in the e-mails: the console as users reach it
       SITE_TZ: Africa/Tunis
+      DIGEST_TIME: "18:00"     # daily e-mail summary (site time); "" = off
       # Secrets: in the git-ignored .env only. Empty = channel off.
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       SMTP_HOST: ${SMTP_HOST:-}

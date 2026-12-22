@@ -16,6 +16,10 @@ CRISP-DM phase 6, deployment (planning the deployment): [report, section 2.11](.
 | `new` (confirmed on 3 of 5 analyses) | level 1 (site managers) whose cameras, zones and severities match |
 | `escalated` (no reaction in 120 s for danger, 300 s for a warning) | the next level up with a matching recipient (2 = HSE manager, then 3), else level 1 again |
 
+Every evening (`DIGEST_TIME`, 18:00 site time) each recipient with an e-mail also receives the **daily summary**:
+the day's alerts of their cameras and zones, decisions and field precision, compliance per zone, alerts still to
+handle (button "Envoyer le résumé du jour maintenant" in the console, or `POST /v1/digest`).
+
 Each alert is sent once per recipient, channel and event; a failed send is retried at the next rounds, up to
 `NOTIFY_MAX_ATTEMPTS`. Every attempt is in the delivery log (`GET /v1/notifications`, console page Notifications).
 Alerts older than `NOTIFY_MAX_AGE_S` are not sent (no flood after a long stop).
@@ -63,13 +67,14 @@ client logs are silenced, errors keep only the error type).
 | `SMTP_STARTTLS` | 1 | 0 for a local relay without TLS |
 | `SITE_TZ` | `Africa/Tunis` | time shown in the messages |
 | `NOTIFY_POLL_S` / `NOTIFY_MAX_AGE_S` / `NOTIFY_MAX_ATTEMPTS` | 5 / 3600 / 3 | |
+| `DIGEST_TIME` | 18:00 | daily e-mail summary, site time (empty = off) |
 
 ## Run and test
 
 ```bash
 cd services/notifier
 pip install -r requirements-dev.txt
-py -m pytest -q                                            # routing, escalation, Telegram buttons, API
+py -m pytest -q                                            # routing, escalation, Telegram buttons, summary, API
 PYTHONPATH=../.. uvicorn main:app --port 8008
 ```
 

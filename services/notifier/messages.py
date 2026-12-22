@@ -99,3 +99,46 @@ def levels_for(event: str, recipients: list[dict], alert: dict) -> set[int]:
         return {1}
     above = sorted({r["level"] for r in recipients if r["level"] > 1 and matches(r, alert, event, {r["level"]})})
     return {above[0]} if above else {1}
+
+
+STATUS = {"new": "nouvelle", "seen": "vue", "escalated": "escaladée", "confirmed": "confirmée",
+          "rejected": "rejetée", "closed": "clôturée"}
+
+
+def concerns(recipient: dict, alert: dict) -> bool:
+    """Same camera / zone filters as the alerts, every severity the recipient follows."""
+    return (alert["severity"] in recipient["severities"]
+            and (not recipient["camera_ids"] or alert["camera_id"] in recipient["camera_ids"])
+            and (not recipient["rule_ids"] or alert["rule_id"] in recipient["rule_ids"]))
+
+
+def digest(day, alerts: list[dict], stats: list[dict], cameras: dict, rules: dict, link: str) -> tuple[str, str]:
+    """Daily e-mail summary (product vision 5.4): subject and body, for the alerts of one recipient."""
+    danger = sum(a["severity"] == "danger" for a in alerts)
+    judged = [a for a in alerts if a.get("decision")]
+    true = sum(a["decision"]["verdict"] == "true_violation" for a in judged)
+    open_ = [a for a in alerts if a["status"] in ("new", "seen", "escalated")]
+    subject = f"SafeSiteAI - résumé du {day:%d/%m/%Y} : {len(alerts)} alerte(s), {len(open_)} à traiter"
+    lines = [f"Résumé SafeSiteAI du {day:%d/%m/%Y}", "",
+             f"Alertes : {len(alerts)} (dont {danger} danger)",
+             f"Jugées : {len(judged)} ({true} vraies infractions, {len(judged) - true} fausses alertes)"]
+    if judged:
+        lines.append(f"Précision terrain du jour : {100 * true / len(judged):.0f} %")
+    kinds = {}
+    for a in alerts:
+        kinds[KIND.get(a["kind"], a["kind"])] = kinds.get(KIND.get(a["kind"], a["kind"]), 0) + 1
+    if kinds:
+        lines += ["", "Par type :"] + [f"  - {k} : {n}" for k, n in sorted(kinds.items(), key=lambda kv: -kv[1])]
+    rows = [s for s in stats if s.get("compliance_rate") is not None]
+    if rows:
+        lines += ["", "Conformité par zone (personnes contrôlées sans infraction) :"]
+        lines += [f"  - {cameras.get(s['camera_id'], s['camera_id'])} · {rules.get(s['rule_id'], s['rule_id'])} : "
+                  f"{100 * s['compliance_rate']:.0f} % ({s['person_checks']} contrôles)" for s in rows]
+    if open_:
+        lines += ["", "À traiter :"]
+        lines += [f"  - {a['detail']} ({cameras.get(a['camera_id'], a['camera_id'])}, "
+                  f"{STATUS.get(a['status'], a['status'])})" for a in open_[:20]]
+        if len(open_) > 20:
+            lines.append(f"  … et {len(open_) - 20} autres")
+    lines += ["", f"Console : {link}"]
+    return subject, "\n".join(lines)

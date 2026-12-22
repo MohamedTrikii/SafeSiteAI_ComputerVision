@@ -79,6 +79,10 @@ class FakeConsole:
         return [{"alert_id": None, "recipient_id": rid, "channel": "telegram", "event": "test", "at": T, "ok": True,
                  "detail": ""}]
 
+    def digest(self):
+        return [{"alert_id": None, "recipient_id": "rc-1", "channel": "email", "event": "digest", "at": T,
+                 "ok": True, "detail": ""}]
+
     def notifications(self, limit=100):
         return [{"alert_id": "al-1", "recipient_id": "rc-1", "channel": "telegram", "event": "new", "at": T,
                  "ok": True, "detail": ""}]
@@ -149,7 +153,16 @@ def test_notifications_page(fake):
     form["Nom"].set_value("Leila")
     form["E-mail"].set_value("leila@entreprise.tn")
     at.selectbox[1].set_value(2)                           # Niveau
-    at.button[-1].click().run()                            # Ajouter
+    next(b for b in at.button if b.label == "Ajouter").click().run()
     assert not at.exception, at.exception
     added = fake.recipients_[-1]
     assert (added["name"], added["level"], added["email"]) == ("Leila", 2, "leila@entreprise.tn")
+
+
+def test_daily_summary_button(fake, monkeypatch):
+    monkeypatch.setattr(FakeConsole, "notifier_status",
+                        lambda self: {"telegram": False, "email": True, "last_poll": T, "last_error": ""})
+    at = run("views/notifications.py")
+    next(b for b in at.button if b.label == "Envoyer le résumé du jour maintenant").click().run()
+    assert not at.exception, at.exception
+    assert "Résumé envoyé à 1 destinataire(s) sur 1." in [m.value for m in at.success]
