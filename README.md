@@ -100,6 +100,14 @@ Requirements: Docker + Docker Compose v2.
 docker compose up --build        # add -d to run in the background
 ```
 
+On a laptop with 8 GB of RAM, build the images one at a time the first time (building them all in parallel can
+crash the Docker engine), then start the stack. Running, it uses about 1.2 GB (ppe-service: about 470 MB).
+
+```bash
+for s in $(docker compose config --services); do docker compose build $s; done
+docker compose up -d
+```
+
 | URL | |
 |---|---|
 | http://localhost:8501 | Dashboard |
