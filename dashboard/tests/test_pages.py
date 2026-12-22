@@ -166,3 +166,30 @@ def test_daily_summary_button(fake, monkeypatch):
     next(b for b in at.button if b.label == "Envoyer le résumé du jour maintenant").click().run()
     assert not at.exception, at.exception
     assert "Résumé envoyé à 1 destinataire(s) sur 1." in [m.value for m in at.success]
+
+
+class FakePPE:
+    def __init__(self):
+        self.calls = 0
+
+    def detect(self, img, filename="image.jpg"):
+        self.calls += 1
+        return {"image_id": "y", "processing_ms": 3000, "ppe": [{"person_id": 1, "status": "non_compliant",
+                "missing": ["helmet"], "not_seen": [], "detections": [
+                    {"label": "No-PPE", "item": "helmet", "box": [10, 10, 60, 60], "score": 0.99}]}]}
+
+
+def test_ppe_test_page(fake, monkeypatch):
+    ppe = FakePPE()
+    monkeypatch.setattr(common, "ppe_service", lambda: ppe)
+    at = run("views/ppe_test.py")
+    assert at.title[0].value == "Test PPE"
+    assert not at.button                                    # no image yet: no button
+    at.radio[0].set_value("Photo webcam").run()
+    assert not at.exception, at.exception
+
+
+def test_sources_page_says_results_are_simulated(fake):
+    at = run("views/sources.py")
+    assert "Résultats simulés" in at.warning[0].value
+    assert at.toggle[0].value is False

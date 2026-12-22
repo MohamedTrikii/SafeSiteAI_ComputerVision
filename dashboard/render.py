@@ -1,6 +1,6 @@
 """Drawing and alert helpers shared by the image, video and live modes. No Streamlit here."""
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 COLORS = {
     "person": (59, 130, 246),
@@ -103,3 +103,75 @@ class EventLog:
         for a in new:
             self.events.append({"time": when, **a})
         return new
+
+
+# Parts of an AnalyzeResponse and the services they come from: a part is simulated when one of them is a stub.
+PART_SERVICES = {
+    "persons": {"person"},
+    "ppe": {"person"},
+    "zones": {"person"},
+    "identities": {"person", "face-id"},
+    "vehicles": {"vehicle"},
+    "proximity": {"person", "vehicle"},
+    "hazards": {"fire"},
+    "behaviors": {"person", "behavior"},
+}
+
+
+def real_only(res: dict, stubs: frozenset[str] | set[str]) -> dict:
+    """Copy of an AnalyzeResponse without the parts computed from placeholder (stub) services."""
+    out = dict(res)
+    for part, services in PART_SERVICES.items():
+        if part in out and services & set(stubs):
+            out[part] = [] if part != "zones" else [{**z, "count": 0, "alert": False} for z in out[part]]
+    return out
+
+
+# ---------------------------------------------------------------- page Test PPE (ppe-service alone)
+PPE_NAMES = {  # (label, item) -> (French name, ASCII label drawn on the image)
+    ("PPE", "helmet"): ("casque porté", "casque"),
+    ("No-PPE", "helmet"): ("tête nue (casque absent)", "SANS CASQUE"),
+    ("PPE", "vest"): ("gilet porté", "gilet"),
+    ("No-PPE", "vest"): ("gilet absent", "SANS GILET"),
+}
+
+
+def ppe_detections(res: dict) -> list[dict]:
+    """Rows of a PPEDetectResponse for one whole-image person, highest score first."""
+    rows = []
+    for r in res["ppe"]:
+        for d in r["detections"]:
+            name, _ = PPE_NAMES.get((d["label"], d.get("item")), (f"{d['label']} {d.get('item') or ''}".strip(), ""))
+            rows.append({"Détection": name, "Infraction": d["label"] == "No-PPE", "Score": round(d["score"], 3),
+                         "Boîte (px)": [round(v) for v in d["box"]]})
+    return sorted(rows, key=lambda x: (not x["Infraction"], -x["Score"]))
+
+
+def ppe_counts(res: dict) -> dict[str, int]:
+    dets = [d for r in res["ppe"] for d in r["detections"]]
+    n = lambda label, item: sum(1 for d in dets if d["label"] == label and d.get("item") == item)  # noqa: E731
+    return {"Casques": n("PPE", "helmet"), "Têtes nues": n("No-PPE", "helmet"),
+            "Gilets": n("PPE", "vest"), "Gilets absents": n("No-PPE", "vest")}
+
+
+def draw_ppe(img: Image.Image, res: dict) -> Image.Image:
+    """Copy of img with each PPE box: green when worn, red when missing, with its score."""
+    canvas = img.copy()
+    d = ImageDraw.Draw(canvas)
+    width = max(2, round(min(img.size) / 250))
+    try:
+        font = ImageFont.load_default(size=max(12, round(min(img.size) / 30)))
+    except TypeError:                                     # Pillow < 10.1: fixed-size default font
+        font = ImageFont.load_default()
+    for r in res["ppe"]:
+        for det in r["detections"]:
+            color = COLORS[det["label"]]
+            _, text = PPE_NAMES.get((det["label"], det.get("item")), ("", det["label"]))
+            x0, y0, x1, y1 = det["box"]
+            d.rectangle((x0, y0, x1, y1), outline=color, width=width)
+            label = f"{text} {det['score']:.2f}"
+            tb = d.textbbox((x0, y0), label, font=font)
+            ty = y0 - (tb[3] - tb[1]) - 4 if y0 > (tb[3] - tb[1]) + 4 else y1 + 2
+            d.rectangle((x0, ty, x0 + tb[2] - tb[0] + 6, ty + tb[3] - tb[1] + 4), fill=color)
+            d.text((x0 + 3, ty + 1), label, fill=(255, 255, 255), font=font)
+    return canvas
