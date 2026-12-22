@@ -280,3 +280,26 @@ autres chiffres.
 identique : un seul facteur change, pour que le résultat confirme ou infirme la cause. Même règle de déploiement. Si
 la v4b la respecte, elle remplace la v2 dans ppe-service (phase de **déploiement**). Si elle ne la respecte pas, la
 cause est ailleurs (loss fédérée ou étiquettes de PPE-Unified), et la v2 reste en production.
+
+**Résultats de la v4b** (12 époques, 6,8 h de T4, meilleure époque 10 ; détail dans
+[docs/ppe-model.md](../ppe-model.md#model-v4b-results)) :
+
+| Test, 1 565 images | v2 | v4 | v4b | Règle |
+|---|---:|---:|---:|---|
+| Équipement manquant, rappel | 0,883 | **0,890** | 0,886 | respectée |
+| Équipement manquant, précision | 0,765 | 0,791 | **0,823** | respectée (133 fausses alertes de moins que la v2) |
+| **Tête nue, rappel** | **0,939** (80 manquées) | 0,917 (108) | 0,908 (120) | **non respectée** (≥ 0,929) |
+| Gilet absent, rappel | 0,665 | 0,782 | **0,798** | |
+| Têtes nues UC-PPE de moins de 16 px, rappel | **0,65** | 0,31 | 0,23 | |
+
+**Évaluation.** L'hypothèse est **réfutée** : sans flou, bruit ni compression JPEG, la v4b ne retrouve pas les petites
+têtes d'UC-PPE. L'augmentation caméra n'est donc pas la cause principale. Le seuil n'explique pas non plus l'écart :
+au seuil 0,45, la v4b égale la v2 sur la validation (précision 0,766, têtes nues 0,939), mais sur le test elle reste à
+0,922 sur les têtes nues. Choisir un seuil sur le test reviendrait à régler le modèle sur les données d'évaluation, ce
+que la méthode exclut. Restent deux causes possibles, communes à v3, v4 et v4b et absentes de la v2 : la loss fédérée
+et les données préparées pour la v3 (étiquettes de PPE-Unified corrigées).
+
+**Décision (22/12/2026) : la v2 reste en production**, comme prévu avant l'entraînement. Chaque nouveau test d'un
+facteur coûte environ 7 h de GPU. Pour les petites têtes, deux pistes sont plus utiles qu'un nouvel entraînement à
+l'aveugle : les images du chantier jugées dans la console (export P15, #29), qui ramènent le cycle vers les
+phases 2 et 3, et une inférence par tuiles sur les grandes images.

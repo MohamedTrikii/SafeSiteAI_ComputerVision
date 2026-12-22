@@ -6,11 +6,12 @@ Owner: Mohamed Triki. Issues: P3 (#7, training), P4 (#8, evaluation), P16 (#17, 
 > deployment rule against v1 on the same test images (No-PPE recall 0.883 against 0.878, precision 0.698 against
 > 0.672) and tells which item is missing. Model v3 (six items) is fully trained but not deployed: it misses more bare heads
 > than v2, see [Model v3: run 2](#model-v3-run-2). Model v4 (4 classes, trained like v3) does not pass the rule either: 28 more
-> bare heads missed, see [Model v4: results](#model-v4-results). The sections below, up to "Model v2", are model v1, kept for the comparison.
+> bare heads missed, see [Model v4: results](#model-v4-results). Model v4b (v4 without blur / noise / JPEG augmentation)
+> fails it too: 0.908 bare-head recall, see [Model v4b: results](#model-v4b-results). The sections below, up to "Model v2", are model v1, kept for the comparison.
 
-## Overview: four models, five training runs
+## Overview: four models, six training runs
 
-Decisions of 2026-12-20 and 2026-12-21: **v2 stays the production model** (ppe-service), v4 does not replace it. v3 is kept as the six-item model for demos
+Decisions of 2026-12-20 to 2026-12-22: **v2 stays the production model** (ppe-service), neither v4 nor v4b replaces it. v3 is kept as the six-item model for demos
 and as the base of the next version. Details and per-class tables are in the sections that follow.
 
 ### What was trained
@@ -22,6 +23,7 @@ and as the base of the next version. Details and per-class tables are in the sec
 | v3 run 1 | `safesiteai-ppe12-training` v1 | 12: six items, worn / missing | 29,730, 6 | 6 of 12 (time limit), about 8 h | stopped short; revealed label errors |
 | v3 run 2 | `safesiteai-ppe12-training` v2 + `-s2` | 12 | 26,550, 6 (labels fixed) | 12, 15.1 h in two sessions | complete, not deployed |
 | v4 | `safesiteai-ppe-v4-training` v1 | 4, as v2 | 14,429, 4 (v3 data, without ppe102 / siabar) | 12, 6.7 h | complete, not deployed (bare heads) |
+| v4b | `safesiteai-ppe-v4b-training` v1 | 4, as v2 | same as v4 | 12, 6.8 h | complete, not deployed (bare heads) |
 
 ### What each version changed, and why
 
@@ -37,23 +39,24 @@ and as the base of the next version. Details and per-class tables are in the sec
 | v3 run 2 | one annotation group per file family of PPE-Unified source C, 3,180 unusable goggles images removed | run 1 learned unlabelled bare heads and hands as background; goggles found on 4 % of source C test images |
 | v3 run 2 | 12 epochs over two sessions (`RESUME_FROM`) | run 1 fitted only 6 epochs in Kaggle's time limit |
 | v4 | back to v2's 4 classes, sources and anchors; v3's federated loss, fixed labels and camera augmentation | v3 missed more bare heads than v2; ppe102 holds 56 % of its train `no_helmet` boxes, drawn on hair only |
+| v4b | v4 with blur, sensor noise and JPEG augmentation off (gamma kept); one factor changed | v4 lost tiny bare heads on UC-PPE; camera augmentation suspected |
 
 ### Results on the same test images
 
 Missing items (the alerts), IoU 0.5, each model at its own threshold chosen on val. v1 → v2: 1,566 test images, classes
 merged into No-PPE. v2 → v3 / v4: 1,565 common test images, each class counted only where its source labels it.
 
-| Test | v1 | v2 | v3 run 1 | v3 run 2 | v4 |
-|---|---:|---:|---:|---:|---:|
-| Missing helmet or vest, recall (v1 → v2 scope) | 0.878 | **0.883** | | | |
-| Missing helmet or vest, precision (v1 → v2 scope) | 0.672 | **0.698** | | | |
-| Missing helmet or vest, recall (v2 → v3 scope) | | 0.883 | **0.897** | 0.889 | 0.890 |
-| Missing helmet or vest, precision (v2 → v3 scope) | | 0.765 | 0.730 | 0.765 | **0.791** |
-| Bare head (`no_helmet`), recall | | **0.939** | 0.915 | 0.910 | 0.917 |
-| Missing vest (`no_vest`), recall | | 0.665 | **0.828** | 0.804 | 0.782 |
-| AP50 `no_helmet` / `no_vest` | | **0.909** / 0.616 | 0.883 / **0.714** | 0.888 / 0.696 | 0.903 / 0.700 |
-| Test mAP@50, all classes of the model | 0.890 (2 cl.) | 0.824 (4 cl.) | 0.631 (12 cl.) | 0.759 (12 cl.) | **0.870** (4 cl.) |
-| Inference per image, T4 / 4 CPU cores at 800 px | 157 ms / 3.4 s (640 px) | 259 ms / 4.4 s | 232 ms / 4.7 s | 248 ms / 4.6 s | 230 ms / 4.3 s |
+| Test | v1 | v2 | v3 run 1 | v3 run 2 | v4 | v4b |
+|---|---:|---:|---:|---:|---:|---:|
+| Missing helmet or vest, recall (v1 → v2 scope) | 0.878 | **0.883** | | | | |
+| Missing helmet or vest, precision (v1 → v2 scope) | 0.672 | **0.698** | | | | |
+| Missing helmet or vest, recall (v2 → v3 scope) | | 0.883 | **0.897** | 0.889 | 0.890 | 0.886 |
+| Missing helmet or vest, precision (v2 → v3 scope) | | 0.765 | 0.730 | 0.765 | **0.791** | **0.823** |
+| Bare head (`no_helmet`), recall | | **0.939** | 0.915 | 0.910 | 0.917 | 0.908 |
+| Missing vest (`no_vest`), recall | | 0.665 | **0.828** | 0.804 | 0.782 | 0.798 |
+| AP50 `no_helmet` / `no_vest` | | **0.909** / 0.616 | 0.883 / **0.714** | 0.888 / 0.696 | 0.903 / 0.700 | 0.901 / 0.711 |
+| Test mAP@50, all classes of the model | 0.890 (2 cl.) | 0.824 (4 cl.) | 0.631 (12 cl.) | 0.759 (12 cl.) | **0.870** (4 cl.) | 0.869 (4 cl.) |
+| Inference per image, T4 / 4 CPU cores at 800 px | 157 ms / 3.4 s (640 px) | 259 ms / 4.4 s | 232 ms / 4.7 s | 248 ms / 4.6 s | 230 ms / 4.3 s | 250 ms / 4.9 s |
 
 v3 run 2, other missing items (all test images, one threshold per class): boots recall 0.70 / precision 0.85, gloves
 0.76 / 0.64, goggles 0.80 / 0.44, mask 0.57 / 0.16.
@@ -67,6 +70,7 @@ v3 run 2, other missing items (all test images, one threshold per class): boots 
 | v3 run 1 | most missing helmet + vest found (0.897) | lowest precision (0.730); data errors on 4 items |
 | v3 run 2 | **missing vests** (80 % found), worn helmet / vest AP50 (0.943 / 0.932), **boots and gloves** | 37 more bare heads missed than v2; masks and goggles not usable for alerts |
 | v4 | **fewest false alarms** (precision 0.791), worn helmet / vest AP50 (0.946 / 0.932), test mAP@50 0.870 | 28 more bare heads missed than v2, 15 of them on the UC-PPE source |
+| v4b | **highest precision** on missing items (0.823, 133 fewer false alarms than v2) | 40 more bare heads missed than v2 at its threshold; tiny heads on UC-PPE still lost |
 
 ### Decision and next steps
 
@@ -82,6 +86,9 @@ v3 run 2, other missing items (all test images, one threshold per class): boots 
   with the same overall recall, but finds 0.917 of bare heads (v2 0.939, limit 0.929); no threshold chosen on val closes
   the gap. Removing ppe102 recovered part of the loss (108 missed against 117 for v3 run 2, 80 for v2), not all of it.
   See [Model v4: results](#model-v4-results).
+* **Update 2026-12-22: v4b does not pass it either** (bare-head recall 0.908). Turning off blur, noise and JPEG did not
+  bring back the tiny UC-PPE heads, so the camera augmentation is **not** the main cause. Per the plan set before the
+  run, v2 stays in production. See [Model v4b: results](#model-v4b-results).
 
 ## Summary (model v1)
 
@@ -553,3 +560,68 @@ fixed PPE-Unified labels), which act on PPE-Unified, not on UC-PPE: they are les
 v3 supports this: it had the same weakness on UC-PPE (40 bare heads missed against 23 for v2, see
 [Why v3 misses more bare heads](#why-v3-misses-more-bare-heads)), and removing ppe102 barely changed it (38 for v4),
 while it helped on Hard Hat Workers (26 → 21). Camera augmentation is the only change v3 and v4 share that v2 lacks.
+
+## Model v4b: results
+
+Kaggle kernel `mtrikii/safesiteai-ppe-v4b-training` version 1, Tesla T4, 12 epochs in one session (34 min each, 6.8 h of
+training), same data, split and settings as v4 except `CAMERA_AUG`: blur, motion blur, sensor noise and JPEG off, gamma
+kept. Local copy of the output: `kaggle-out/train-v9` (without `last.pth`).
+
+| | |
+|---|---|
+| Checkpoint | epoch **10** (val mAP@50 0.887; v4: epoch 8, 0.880) |
+| Test, 4 classes | mAP@50 **0.869**, mAP@50:95 0.520 (v4: 0.870 / 0.523, v2: 0.824 / 0.501) |
+| Operating threshold | **0.70**, chosen on val by the same rule as v2 and v4 (highest threshold keeping val missing-item recall ≥ 0.90) |
+| Curves | [training losses](img/ppe/model-v4b-loss-curves.png), [validation mAP](img/ppe/model-v4b-map-curves.png) |
+
+![Validation mAP per epoch, model v4b](img/ppe/model-v4b-map-curves.png)
+
+### Against v2 and v4 (same 1,565 test images, each model at its own threshold)
+
+| Class, test | v2 (0.40) | v4 (0.50) | v4b (0.70) |
+|---|---|---|---|
+| helmet | P 0.841 R 0.953 | P 0.837 R **0.956** | P **0.877** R 0.938 |
+| vest | P 0.854 R 0.898 | P 0.857 R **0.920** | P **0.903** R 0.905 |
+| `no_helmet` | P 0.785 R **0.939** (80 missed) | P 0.839 R 0.917 (108 missed) | P **0.862** R 0.908 (120 missed) |
+| `no_vest` | P 0.669 R 0.665 | P 0.626 R 0.782 | P **0.684** R **0.798** |
+| **Missing helmet or vest** | P 0.765 R 0.883 | P 0.791 R **0.890** | P **0.823** R 0.886 |
+
+**Deployment rule** (set before training, same as v4): missing-item recall ≥ 0.883 (0.886, yes), precision ≥ 0.765
+(0.823, yes), `no_helmet` recall ≥ 0.929 (**0.908, no**). **Verdict: v4b does not replace v2.**
+
+**Other thresholds.** v4b's threshold (0.70) is higher than v2's (0.40). On val, at 0.45, v4b equals v2 on precision
+(0.766) and on bare heads (0.939 against 0.938), and finds more missing items (0.919 against 0.900). On test, at
+that same 0.45, it still loses on bare heads: 0.922 (101 missed), precision 0.760. On test, no single threshold
+meets the bare-head and precision limits together: at 0.35, bare-head recall reaches 0.929, but precision falls to
+0.730. The rule is applied at the threshold chosen on val: picking one on test would be tuning on the test set.
+
+### Was the camera augmentation the cause? No
+
+`no_helmet` recall on the sources where v4 lost bare heads, test, each model at its own threshold (missed boxes):
+
+| Source | Boxes | v2 | v4 | v4b | v4b at 0.45 |
+|---|---:|---:|---:|---:|---:|
+| UC-PPE | 128 | **0.820 (23)** | 0.703 (38) | 0.680 (41) | 0.750 (32) |
+| UC-PPE, heads < 16 px | 26 | **0.65** | 0.31 | 0.23 | 0.46 |
+| PPE-Unified | 409 | **0.946 (22)** | 0.929 (29) | 0.919 (33) | 0.936 (26) |
+| Hard Hat Workers | 725 | **0.974 (19)** | 0.971 (21) | 0.964 (26) | 0.968 (23) |
+| Construction Site Safety | 41 | **0.610 (16)** | 0.512 (20) | 0.512 (20) | 0.512 (20) |
+
+On validation, UC-PPE heads under 16 px: v2 0.28, v4 0.00, v4b 0.00 (29 boxes).
+
+The tiny UC-PPE heads are still lost: removing blur, noise and JPEG brought back none of them at the operating
+threshold, and part of them only at a lower one. The hypothesis of [Model v4: results](#model-v4-results) is
+**rejected**: camera augmentation is not the main cause. What v4b still has and v2 lacks:
+
+| Remaining difference with v2 | Possible effect on tiny bare heads |
+|---|---|
+| federated loss | changes how each image teaches background; UC-PPE labels all four classes, so the direct effect there should be small |
+| v3 data (prep v6): fixed PPE-Unified labels, filtered sources | more `no_helmet` boxes from PPE-Unified, of a different size profile |
+| gamma augmentation (kept) | changes brightness only, unlikely to erase a head |
+
+**Where v4b is better**: the fewest false alarms of all models (311 against 444 for v2, 384 for v4) and missing
+vests (0.798 against 0.665 for v2), at the same overall recall.
+
+**Decision (2026-12-22): v2 stays in production**, as planned before the run. Each new test of one factor costs
+about 7 h of T4. The tiny bare heads are better addressed by field images from the console (P15 export, #29) and
+by inference on image tiles than by another full training run now.
