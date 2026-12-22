@@ -30,3 +30,4 @@ kaggle.json
 .DS_Store
 Thumbs.db
 outputs/
+.run/

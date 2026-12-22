@@ -94,7 +94,18 @@ Each service has a README with its goal, routes and TODO.
 
 ## Run
 
-Requirements: Docker + Docker Compose v2.
+**On Windows, double-click `start.bat` to start and `stop.bat` to stop** (scripts in `scripts/`):
+
+| Command | What runs | Open |
+|---|---|---|
+| `start.bat` | light mode, no Docker: PPE model (ppe-service, port 8012) + console (port 8502). Fits an 8 GB laptop; the **Test PPE** page works, the pages that need the other services say they cannot reach them | http://localhost:8502/ppe_test |
+| `start.bat docker` | the full stack with Docker (images built one at a time the first time) | http://localhost:8501 |
+| `stop.bat` | stops both modes (only this project's containers) | |
+
+Light mode needs the Python packages once: `py -m pip install -r services/ppe-service/requirements.txt -r dashboard/requirements.txt`.
+Logs: `.run/` (git-ignored).
+
+By hand, requirements: Docker + Docker Compose v2.
 
 ```bash
 docker compose up --build        # add -d to run in the background
