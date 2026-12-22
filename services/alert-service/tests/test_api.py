@@ -135,3 +135,22 @@ def test_unknown_camera_and_bad_image(ctx):
     r = client.post("/v1/observations", files={"image": ("f.jpg", b"not an image", "image/jpeg")},
                     data={"observation": json.dumps({**obs, "camera_id": cam_id})})
     assert r.status_code == 422
+
+
+def test_internal_routes_need_the_worker_token(tmp_path):
+    svc = Service(db=str(tmp_path / "b.db"), evidence_dir=str(tmp_path / "ev"), k=3, n=5, cooldown_s=600,
+                  escalation_s={"danger": 120, "warning": 300}, tz="Africa/Tunis", worker_token="s3cret")
+    with TestClient(create_app(svc)) as client:
+        cam_id = setup(client)
+        assert client.get("/internal/cameras").status_code == 401
+        assert client.get("/internal/cameras", headers={"X-Worker-Token": "wrong"}).status_code == 401
+        [cam] = client.get("/internal/cameras", headers={"X-Worker-Token": "s3cret"}).json()
+        assert cam["url"] == "rtsp://user:secret@10.0.0.5/s1"                # full URL for the worker only
+        r = client.post(f"/internal/cameras/{cam_id}/status", json={"status": "offline"},
+                        headers={"X-Worker-Token": "s3cret"})
+        assert r.json()["status"] == "offline" and r.json()["url"].startswith("rtsp://***@")
+
+
+def test_internal_routes_closed_without_token(ctx):
+    client, _ = ctx
+    assert client.get("/internal/cameras", headers={"X-Worker-Token": ""}).status_code == 403

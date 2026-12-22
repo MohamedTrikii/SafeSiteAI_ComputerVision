@@ -27,6 +27,7 @@ Source of truth for the models: [`shared/schemas.py`](../shared/schemas.py).
 | behavior-service (innovation) | 8005 | unassigned |
 | fire-service (innovation) | 8006 | unassigned |
 | alert-service (HSE console, 0.4.0) | 8007 | Mohamed Triki |
+| camera-worker (HSE console) | 8009 | Mohamed Triki |
 | dashboard (Streamlit) | 8501 | shared |
 
 Each FastAPI service also serves interactive docs at `/docs` (Swagger UI) and its schema at `/openapi.json`.
@@ -313,6 +314,16 @@ All times are ISO 8601 **with a time zone**. Ids are strings chosen by the servi
 | `POST /v1/alerts/{alert_id}/close` | | `Alert` (`confirmed` → `closed`) |
 | `GET /v1/alerts/{alert_id}/history` | | audit trail: `[{"at", "from_status", "to_status", "by", "note"}]`, oldest first |
 | `GET /v1/alerts/{alert_id}/snapshot.jpg`, `/crop.jpg` | | JPEG |
+
+**Internal routes** (camera-worker only, header `X-Worker-Token` = the shared `WORKER_TOKEN`; 401 if wrong, 403 if
+the service has no token):
+
+| Route | Request | Response |
+|---|---|---|
+| `GET /internal/cameras` | | `Camera[]` with the **full** stream URL (credentials included) |
+| `POST /internal/cameras/{camera_id}/status` | `{"status": "online" \| "offline" \| "unknown"}` | `Camera` (URL masked) |
+
+camera-worker (8009) serves only `GET /health` and `GET /v1/status` (state of each camera loop).
 
 A status change not allowed by `ALERT_TRANSITIONS` returns **409**. A camera `url` holding credentials is returned
 masked (`rtsp://***@10.0.0.5/stream1`): it is never sent back in clear.

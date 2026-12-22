@@ -65,8 +65,23 @@ services:
       CONFIRM_N: "5"
       COOLDOWN_S: "600"
       SITE_TZ: Africa/Tunis
+      WORKER_TOKEN: ${WORKER_TOKEN:-change-me-on-site}   # shared with camera-worker; set your own in .env
     volumes:
       - ./services/alert-service/data:/app/data   # SQLite + evidence images, never committed
+
+  camera-worker:   # HSE console: analyses every registered camera continuously (#25)
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: services/camera-worker/Dockerfile
+    ports: ["8009:8009"]
+    environment:
+      ORCHESTRATOR_URL: http://orchestrator:8000
+      ALERT_SERVICE_URL: http://alert-service:8007
+      WORKER_TOKEN: ${WORKER_TOKEN:-change-me-on-site}
+    depends_on:
+      orchestrator: { condition: service_healthy }
+      alert-service: { condition: service_healthy }
 
   orchestrator:
     <<: *service-defaults
